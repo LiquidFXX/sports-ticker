@@ -39,8 +39,8 @@ Sports Ticker gives Home Assistant a reusable ESPN-powered sports data layer plu
 | 🎬 **Built-in Game Highlights card** | Playable ESPN game highlights with favorite-team-only and prefer-favorite selection options |
 | 📺 **Built-in Multi-Sport Ticker** | Responsive scrolling scoreboard across supported leagues with configurable speed, game count, logos, and pause behavior |
 | 🏈 **Built-in CFB Rankings card** | Responsive AP Top 25 / Coaches / CFP rankings with logos, records, poll points, movement, Top 5 strip, cache state, and visual-editor controls |
-| ⭐ **Favorite teams** | Select a favorite team per league and expose it directly to cards and automations |
-| 📅 **Next-game sensors** | Dedicated NFL and College Football next-game entities that follow your configured favorite team |
+| ⭐ **Multiple favorite teams** | Follow several clubs per league, with independent next-game sensors, standings flags, and favorite-first ticker filtering |
+| 📅 **Next-game sensors** | Legacy first-favorite sensor plus a separate next-game entity for every favorite team in enabled team leagues |
 | 🏆 **College Football rankings** | AP Top 25, Coaches Poll, CFP rankings, previous rank, trend, records, votes, points, logos, and dropped-out teams |
 | 🏈 **NFL standings & playoff picture** | Normalized AFC/NFC standings, divisions, playoff seeds, wild cards, cut-line helpers, clinch data, favorite-team highlighting, and flat team lists |
 | 🏈 **NFL fantasy data** | Weekly and season-to-date fantasy leaders, ESPN projections, roster/start percentages, roster movement, player stats, and fantasy-relevant injuries |
@@ -223,6 +223,57 @@ These sensors automatically follow the favorite team selected in Sports Ticker s
 When choosing **MLS** in the Sports Ticker integration's Favorite Teams step, Home Assistant now loads the current MLS club list from ESPN's teams catalog (including **New England Revolution**). The prior built-in choices remain available if ESPN cannot be reached, so the picker still works offline.
 
 Favorites are keyed by league, so selecting `NE` for **New England Revolution** does not change an NFL favorite of `NE` for **New England Patriots**. MLS's Revolution uses ESPN team ID `189` for schedule requests (`/sports/soccer/usa.1/teams/189/schedule`). For other MLS clubs, the integration resolves the selected abbreviation through ESPN's team catalog. After choosing a favorite, reload the integration and inspect the corresponding `*_next_game` entity.
+
+### Multiple favorite teams per league
+
+In **Sports Ticker → Configure → Favorite Teams**, select **multiple teams** for any
+enabled team league. Sports Ticker fetches the current team options from ESPN when
+available, retaining built-in choices if ESPN is temporarily offline. College
+Football also provides a comma-separated field for custom abbreviations.
+
+Favorites are stored as an ordered list per league, for example:
+
+```yaml
+favorite_teams:
+  nhl:
+    - BOS
+    - DET
+  mls:
+    - NE
+    - MIA
+```
+
+When configured this way, Sports Ticker creates separate sensors:
+
+```text
+sensor.espn_nhl_next_game           # unchanged: first favorite (BOS)
+sensor.espn_nhl_next_game_bos       # Boston
+sensor.espn_nhl_next_game_det       # Detroit
+sensor.espn_mls_next_game_ne        # New England Revolution
+sensor.espn_mls_next_game_mia       # Inter Miami CF
+```
+
+Each per-team sensor includes the same `next_five`, `last_five`,
+`recent_form`, `current_streak`, opponent, and game metadata as the
+original next-game sensor. **The existing unsuffixed entity always follows the
+first selected favorite**, preserving older dashboards and automations.
+Older settings with a single string (for example `nhl: BOS`) are
+supported automatically.
+
+Scoreboard raw and delayed entities expose a `favorite_teams` array as well
+as the existing `favorite_team` scalar. Their copied ESPN `events` mark
+favorite events, competitors, and teams with `favorite: true`. Standings
+sensors also mark every selected favorite; previously cached standings
+update their favorite flags after settings change.
+
+In the **Multi-Sport Ticker** card editor, use **Pin favorite games first**
+(on by default) to highlight and prioritize favorites, or enable
+**Only show favorite games** to hide other matchups. The Highlights card's
+favorite-only and prefer-favorite options also recognize all configured
+favorites.
+
+Selecting more teams means more ESPN schedule requests during startup
+and refreshes. The shared scoreboard polling frequency is unchanged.
 
 ### NFL standings and playoff picture
 

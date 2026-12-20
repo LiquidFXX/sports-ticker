@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ast
 import importlib.util
+from types import SimpleNamespace
 from pathlib import Path
 import unittest
 
@@ -80,6 +82,58 @@ class MLSFavoritesTests(unittest.TestCase):
         ]}]}]}
         parsed = choices.espn_mls_teams(payload)
         self.assertEqual([team["value"] for team in parsed], ["XYZ"])
+
+    def test_offline_config_form_preserves_dynamically_selected_favorite(self):
+        source = (ROOT / "config_flow.py").read_text()
+        tree = ast.parse(source)
+        functions = [
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name in {"_favorites_schema", "_team_options"}
+        ]
+        module = ast.Module(
+            body=[ast.ImportFrom(
+                module="__future__", names=[ast.alias(name="annotations")],
+                level=0
+            ), *functions], type_ignores=[]
+        )
+        ast.fix_missing_locations(module)
+
+        class FakeVol:
+            @staticmethod
+            def Optional(key, default=None):
+                return (key, default)
+
+            @staticmethod
+            def Schema(obj):
+                return obj
+
+        selector = SimpleNamespace(
+            SelectSelectorConfig=lambda **kwargs: kwargs,
+            SelectSelector=lambda cfg: cfg,
+            SelectSelectorMode=SimpleNamespace(DROPDOWN="dropdown"),
+        )
+        namespace = {
+            "TEAM_OPTIONS": constants.TEAM_OPTIONS,
+            "canonical_favorite_team": codes.canonical_favorite_team,
+            "vol": FakeVol,
+            "selector": selector,
+            "_favorite_field": lambda league: f"favorite_team_{league}",
+        }
+        exec(compile(module, "<config-flow-test>", "exec"), namespace)
+        form = namespace["_favorites_schema"](
+            ["mls"],
+            {"mls": "NEW"},
+            {"mls": "New ESPN Club"},
+            {"mls": choices.merge_mls_options(constants.TEAM_OPTIONS["mls"], [])},
+        )
+        ((key, default), config), = form.items()
+        self.assertEqual(key, "favorite_team_mls")
+        self.assertEqual(default, "NEW")
+        self.assertIn(
+            {"value": "NEW", "label": "New ESPN Club"},
+            config["options"],
+        )
 
     def test_invalid_catalog_does_not_replace_offline_list(self):
         fallback = constants.TEAM_OPTIONS["mls"]

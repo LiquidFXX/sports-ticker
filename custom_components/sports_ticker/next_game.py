@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_FAVORITE_TEAM_NAMES, CONF_FAVORITE_TEAMS, CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL, TEAM_OPTIONS
+from .favorite_team_codes import canonical_favorite_team, known_soccer_team_id
 from .league_data import TEAM_LEAGUES, league_profile, site_resource_url
 from .team_schedule import current_streak, normalize_recent_games, normalize_upcoming_games, recent_form, recent_record
 
@@ -32,6 +33,7 @@ class FavoriteTeamScheduleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.session = async_get_clientsession(hass)
         self._last_good_data: dict[str, Any] | None = None
         self._resolved_team_ids: dict[str, str] = {}
+        self._resolved_team_codes: dict[str, str] = {}
         raw_interval = entry.options.get(CONF_POLL_INTERVAL, entry.data.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL))
         try: poll_interval = int(raw_interval)
         except (TypeError, ValueError): poll_interval = DEFAULT_POLL_INTERVAL
@@ -41,7 +43,7 @@ class FavoriteTeamScheduleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def favorite_team(self) -> str | None:
         opts = {**self.entry.data, **self.entry.options}; favorites = opts.get(CONF_FAVORITE_TEAMS, {})
         if not isinstance(favorites, dict): return None
-        favorite = favorites.get(self.league); return str(favorite).strip().upper() if favorite else None
+        return canonical_favorite_team(self.league, favorites.get(self.league))
 
     async def _async_update_data(self) -> dict[str, Any]:
         favorite = self.favorite_team; now = dt_util.utcnow().isoformat()
@@ -49,7 +51,11 @@ class FavoriteTeamScheduleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             payload, endpoint = await self._fetch_schedule(favorite); events = payload.get("events", [])
             if not isinstance(events, list): raise ValueError("ESPN team schedule did not contain an events list")
-            event = self._find_next_event(events, favorite); recent_games = normalize_recent_games(events, favorite, limit=10); upcoming_games = normalize_upcoming_games(events, favorite, limit=5)
+            # ESPN's event abbreviations may differ from old picker values
+            # (MUN -> MAN, MCI -> MNC). Always match game data using ESPN's
+            # resolved abbreviation rather than the stored picker code.
+            match_code = self._resolved_team_codes.get(favorite, favorite)
+            event = self._find_next_event(events, match_code); recent_games = normalize_recent_games(events, match_code, limit=10); upcoming_games = normalize_upcoming_games(events, match_code, limit=5)
             data = {"favorite_team": favorite, "event": event, "upcoming_games": upcoming_games, "recent_games": recent_games[:5], "recent_form": recent_form(recent_games[:5]), "recent_record": recent_record(recent_games[:5]), "last_10_record": recent_record(recent_games[:10]), "current_streak": current_streak(recent_games), "_sports_ticker_meta": {"stale": False, "source": "espn", "endpoint": endpoint, "last_successful_update": now, "last_attempted_update": now, "last_error": None}}
             self._last_good_data = data; return data
         except Exception as err:
@@ -59,12 +65,24 @@ class FavoriteTeamScheduleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return self._empty(favorite, now, stale=True, source="espn", error=str(err))
 
     async def _fetch_schedule(self, favorite: str) -> tuple[dict[str, Any], str]:
-        direct_url = site_resource_url(self.league, f"teams/{favorite.lower()}/schedule")
-        payload = await self._try_json(direct_url)
-        if isinstance(payload, dict) and isinstance(payload.get("events"), list): return payload, direct_url
-        team_id = await self._resolve_team_id(favorite)
-        if not team_id: raise ValueError(f"Could not resolve ESPN team id for {favorite}")
-        url = site_resource_url(self.league, f"teams/{team_id}/schedule"); payload = await self._try_json(url, required=True)
+        # Prefer stable numeric IDs for known aliases and previously resolved
+        # teams. This also avoids a repeated 404 on every polling cycle.
+        team_id = self._resolved_team_ids.get(favorite) or known_soccer_team_id(
+            self.league, favorite
+        )
+        if team_id:
+            self._resolved_team_ids[favorite] = team_id
+            self._resolved_team_codes.setdefault(favorite, favorite)
+        else:
+            direct_url = site_resource_url(self.league, f"teams/{favorite.lower()}/schedule")
+            payload = await self._try_json(direct_url)
+            if isinstance(payload, dict) and isinstance(payload.get("events"), list):
+                return payload, direct_url
+            team_id = await self._resolve_team_id(favorite)
+            if not team_id:
+                raise ValueError(f"Could not resolve ESPN team id for {favorite}")
+        url = site_resource_url(self.league, f"teams/{team_id}/schedule")
+        payload = await self._try_json(url, required=True)
         if not isinstance(payload, dict): raise ValueError("ESPN team schedule was not a JSON object")
         return payload, url
 
@@ -78,14 +96,50 @@ class FavoriteTeamScheduleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return payload if isinstance(payload, dict) else None
 
     async def _resolve_team_id(self, favorite: str) -> str | None:
-        if favorite in self._resolved_team_ids: return self._resolved_team_ids[favorite]
-        payload = await self._try_json(site_resource_url(self.league, "teams"), required=True)
-        for team in self._team_catalog(payload):
-            if str(team.get("abbreviation") or "").strip().upper() != favorite: continue
+        if favorite in self._resolved_team_ids:
+            return self._resolved_team_ids[favorite]
+        # Soccer competitions can have more than one page of teams.
+        resource = "teams?limit=1000" if self.profile.get("sport") == "soccer" else "teams"
+        payload = await self._try_json(site_resource_url(self.league, resource), required=True)
+        teams = self._team_catalog(payload)
+        for team in teams:
+            if str(team.get("abbreviation") or "").strip().upper() != favorite:
+                continue
             team_id = team.get("id")
             if team_id not in (None, ""):
-                value = str(team_id); self._resolved_team_ids[favorite] = value; return value
-        return None
+                self._resolved_team_ids[favorite] = str(team_id)
+                self._resolved_team_codes[favorite] = str(
+                    team.get("abbreviation") or favorite
+                ).strip().upper()
+                return str(team_id)
+
+        # Other soccer picker codes can differ too. Match the configured
+        # full team name to ESPN's catalog, but only if it identifies exactly
+        # one team, to avoid guessing from ambiguous abbreviations.
+        if self.profile.get("sport") != "soccer":
+            return None
+        desired_name = next(
+            (str(team.get("label") or "") for team in TEAM_OPTIONS.get(self.league, [])
+             if str(team.get("value") or "").upper() == favorite),
+            "",
+        )
+        if not desired_name:
+            return None
+        candidates = [
+            team for team in teams
+            if any(
+                str(team.get(key) or "").strip().casefold() == desired_name.casefold()
+                for key in ("displayName", "shortDisplayName")
+            )
+        ]
+        if len(candidates) != 1 or candidates[0].get("id") in (None, ""):
+            return None
+        team = candidates[0]
+        self._resolved_team_ids[favorite] = str(team["id"])
+        self._resolved_team_codes[favorite] = str(
+            team.get("abbreviation") or favorite
+        ).strip().upper()
+        return str(team["id"])
 
     @staticmethod
     def _team_catalog(payload: dict[str, Any] | None) -> list[dict[str, Any]]:

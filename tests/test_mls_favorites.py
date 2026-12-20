@@ -102,7 +102,7 @@ class MLSFavoritesTests(unittest.TestCase):
         class FakeVol:
             @staticmethod
             def Optional(key, default=None):
-                return (key, default)
+                return (key, tuple(default) if isinstance(default, list) else default)
 
             @staticmethod
             def Schema(obj):
@@ -141,7 +141,7 @@ class MLSFavoritesTests(unittest.TestCase):
         )
         ((key, default), config), = form.items()
         self.assertEqual(key, "favorite_team_mls")
-        self.assertEqual(default, ["NEW"])
+        self.assertEqual(default, ("NEW",))
         self.assertIn(
             {"value": "NEW", "label": "New ESPN Club"},
             config["options"],

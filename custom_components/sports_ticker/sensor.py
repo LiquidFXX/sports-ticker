@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .favorite_team_codes import canonical_favorite_team
 from .cfb_rankings import CFBRankingsCoordinator, ESPNCFBRankings
 from .const import DOMAIN, CONF_LEAGUES, CONF_FAVORITE_TEAMS, CONF_FAVORITE_TEAM_NAMES, LEAGUES, LEAGUE_LABELS, TEAM_OPTIONS, CONF_TICKER_SPEED, DEFAULT_TICKER_SPEED, CONF_TICKER_THEME, DEFAULT_TICKER_THEME, CONF_SPOILER_DELAY, DEFAULT_SPOILER_DELAY, SPOILER_DELAY_OPTIONS
 from .coordinator import MLB_PLAYER_LEADERS_KEY, SportsTickerCoordinator
@@ -104,7 +105,7 @@ class ESPNRawScoreboard(CoordinatorEntity[SportsTickerCoordinator], SensorEntity
         if not isinstance(meta, dict): meta = {}
         favorite_teams = opts.get(CONF_FAVORITE_TEAMS, {})
         if not isinstance(favorite_teams, dict): favorite_teams = {}
-        favorite_team = favorite_teams.get(self.league)
+        favorite_team = canonical_favorite_team(self.league, favorite_teams.get(self.league))
         return {"league": self.league, "league_name": self.league_name, "favorite_team": favorite_team, "favorite_team_name": self._favorite_team_name(favorite_team), "has_favorite_team": bool(favorite_team), "stale": bool(meta.get("stale", False)), "source": meta.get("source"), "last_successful_update": meta.get("last_successful_update"), "last_attempted_update": meta.get("last_attempted_update"), "last_error": meta.get("last_error"), "events": data.get("events", []), "leagues": data.get("leagues"), "day": data.get("day"), "season": data.get("season"), "next": data.get("next"), "ticker_speed": int(opts.get(CONF_TICKER_SPEED, DEFAULT_TICKER_SPEED)), "ticker_theme": str(opts.get(CONF_TICKER_THEME, DEFAULT_TICKER_THEME))}
 
     def _favorite_team_name(self, favorite_team: str | None) -> str | None:

@@ -72,6 +72,7 @@ def coordinator_class():
         "site_resource_url": league_data.site_resource_url,
         "TEAM_OPTIONS": const.TEAM_OPTIONS,
         "CONF_FAVORITE_TEAMS": const.CONF_FAVORITE_TEAMS,
+        "CONF_FAVORITE_TEAM_NAMES": const.CONF_FAVORITE_TEAM_NAMES,
         "normalize_recent_games": schedule.normalize_recent_games,
         "normalize_upcoming_games": schedule.normalize_upcoming_games,
         "recent_form": schedule.recent_form,

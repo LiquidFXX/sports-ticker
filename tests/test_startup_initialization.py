@@ -112,6 +112,10 @@ class StartupSetupTests(unittest.TestCase):
             },
         )
         self.assertTrue(all(c.refresh_count == 1 for c in result.values()))
+        self.assertIs(result["next_game:nfl"], result["next_game:nfl:NE"])
+        self.assertIs(result["next_game:cfb"], result["next_game:cfb:CLEM"])
+        self.assertIsNot(result["next_game:nfl:NE"], result["next_game:nfl:BUF"])
+
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any
 
@@ -14,8 +15,8 @@ from homeassistant.helpers import selector
 
 from .favorite_team_codes import canonical_favorite_team
 from .favorites import favorite_names, normalize_favorites
-from .league_data import site_resource_url
-from .mls_favorites import espn_mls_teams, merge_mls_options
+from .league_data import TEAM_LEAGUES, site_resource_url
+from .mls_favorites import espn_mls_teams as espn_league_team_options, merge_mls_options as merge_team_options
 from .const import (
     CONF_FAVORITE_TEAM_NAMES,
     CONF_FAVORITE_TEAMS,
@@ -55,20 +56,39 @@ def _league_options() -> list[selector.SelectOptionDict]:
     ]
 
 
-async def _async_mls_team_choices(hass: Any) -> list[dict[str, str]]:
-    """Load current MLS teams while keeping an offline-compatible picker."""
-    fallback = TEAM_OPTIONS["mls"]
-    url = site_resource_url("mls", "teams?limit=1000")
+async def _async_league_team_choices(
+    hass: Any, league: str
+) -> list[dict[str, str]]:
+    """Fetch ESPN's team list for a league; retain offline preset choices."""
+    fallback = TEAM_OPTIONS.get(league, [])
+    if league not in TEAM_LEAGUES:
+        return list(fallback)
+    url = site_resource_url(league, "teams?limit=1000")
     try:
-        async with async_timeout.timeout(8):
+        async with async_timeout.timeout(5):
             async with async_get_clientsession(hass).get(url) as response:
                 if response.status != 200:
-                    return merge_mls_options(fallback, [])
+                    return merge_team_options(fallback, [])
                 payload = await response.json()
-        return merge_mls_options(fallback, espn_mls_teams(payload))
+        return merge_team_options(fallback, espn_league_team_options(payload))
     except (aiohttp.ClientError, TimeoutError, ValueError, TypeError) as err:
-        _LOGGER.debug("MLS favorite-team catalog unavailable: %s", err)
-        return merge_mls_options(fallback, [])
+        _LOGGER.debug("%s favorite-team catalog unavailable: %s", league, err)
+        return merge_team_options(fallback, [])
+
+
+async def _async_picker_options(
+    hass: Any, selected_leagues: list[str]
+) -> dict[str, list[dict[str, str]]]:
+    """Fetch catalog choices concurrently without blocking on one slow league."""
+    limit = asyncio.Semaphore(4)
+
+    async def load(league: str) -> tuple[str, list[dict[str, str]]]:
+        async with limit:
+            return league, await _async_league_team_choices(hass, league)
+
+    return dict(await asyncio.gather(
+        *(load(league) for league in selected_leagues if league in TEAM_LEAGUES)
+    ))
 
 
 def _team_options(
@@ -397,8 +417,10 @@ class SportsTickerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         user_input: dict[str, Any] | None = None,
     ) -> config_entries.ConfigFlowResult:
         """Step 2: choose favorite teams."""
-        if user_input is None and "mls" in self._selected_leagues:
-            self._picker_options["mls"] = await _async_mls_team_choices(self.hass)
+        if user_input is None:
+            self._picker_options = await _async_picker_options(
+                self.hass, self._selected_leagues
+            )
         if user_input is not None:
             favorite_teams = _submitted_favorites(
                 self._selected_leagues,
@@ -482,8 +504,10 @@ class SportsTickerOptionsFlow(config_entries.OptionsFlow):
         user_input: dict[str, Any] | None = None,
     ) -> config_entries.ConfigFlowResult:
         """Options step 2: choose favorite teams."""
-        if user_input is None and "mls" in self._selected_leagues:
-            self._picker_options["mls"] = await _async_mls_team_choices(self.hass)
+        if user_input is None:
+            self._picker_options = await _async_picker_options(
+                self.hass, self._selected_leagues
+            )
         current = {
             **self._config_entry.data,
             **self._config_entry.options,

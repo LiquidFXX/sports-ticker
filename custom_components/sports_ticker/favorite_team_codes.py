@@ -15,6 +15,7 @@ _ESPN_SOCCER_ALIASES: dict[str, dict[str, str]] = {
 }
 
 _ESPN_SOCCER_IDS: dict[str, dict[str, str]] = {
+    "mls": {"NE": "189"},
     "epl": {"MAN": "360", "MNC": "382"},
     "ucl": {"MAN": "360", "MNC": "382"},
 }

@@ -115,12 +115,15 @@ def game(game_id, date, state, favorite_abbr, favorite_id, home_score=None, away
     }
 
 
-def coordinator(league, favorite, response):
+def coordinator(league, favorite, response, favorite_name=None):
     obj = COORDINATOR()
     obj.league = league
     obj.profile = league_data.league_profile(league)
     obj.league_label = obj.profile["label"]
-    obj.entry = SimpleNamespace(data={"favorite_teams": {league: favorite}}, options={})
+    entry_data = {"favorite_teams": {league: favorite}}
+    if favorite_name:
+        entry_data["favorite_team_names"] = {league: favorite_name}
+    obj.entry = SimpleNamespace(data=entry_data, options={})
     obj._last_good_data = None
     obj._resolved_team_ids = {}
     obj._resolved_team_codes = {}
@@ -222,6 +225,29 @@ class SoccerFavoriteTests(unittest.TestCase):
         asyncio.run(obj._fetch_schedule("WHU"))
         self.assertEqual(obj.calls[-1], numeric)
         self.assertEqual(obj.calls.count(direct), 1)
+
+    def test_dynamic_mls_favorite_can_resolve_by_saved_name(self):
+        direct = league_data.site_resource_url("mls", "teams/old/schedule")
+        catalog = league_data.site_resource_url("mls", "teams?limit=1000")
+        numeric = league_data.site_resource_url("mls", "teams/735/schedule")
+        obj = coordinator("mls", "OLD", {
+            direct: None,
+            catalog: {"sports": [{"leagues": [{"teams": [{
+                "team": {
+                    "id": "735",
+                    "abbreviation": "NEW",
+                    "displayName": "Example New MLS Club",
+                },
+            }]}]}]},
+            numeric: {"events": [
+                game("new-match", "2099-03-01T20:00:00Z", "pre", "NEW", "735")
+            ]},
+        }, favorite_name="Example New MLS Club")
+        result = asyncio.run(obj._async_update_data())
+        self.assertEqual(obj.calls, [direct, catalog, numeric])
+        self.assertEqual(result["event"]["id"], "new-match")
+        self.assertEqual(result["upcoming_games"][0]["event_id"], "new-match")
+        self.assertEqual(obj._resolved_team_codes["OLD"], "NEW")
 
     def test_ambiguous_full_name_does_not_guess_team_id(self):
         direct = league_data.site_resource_url("epl", "teams/whu/schedule")

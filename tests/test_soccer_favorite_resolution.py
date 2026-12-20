@@ -183,6 +183,23 @@ class SoccerFavoriteTests(unittest.TestCase):
         self.assertEqual(result["favorite_team"], "MNC")
         self.assertEqual(result["event"]["id"], "future")
 
+    def test_mls_new_england_revolution_uses_id_189_without_nfl_collision(self):
+        endpoint = league_data.site_resource_url("mls", "teams/189/schedule")
+        events = [
+            game("next-mls-match", "2099-02-01T20:00:00Z", "pre", "NE", "189"),
+            game("previous-mls-match", "2026-10-01T20:00:00Z", "post", "NE", "189", 2, 1),
+        ]
+        obj = coordinator("mls", "NE", {endpoint: {"events": events}})
+        result = asyncio.run(obj._async_update_data())
+        self.assertEqual(obj.favorite_team, "NE")
+        self.assertEqual(obj.calls, [endpoint])
+        self.assertEqual(result["favorite_team"], "NE")
+        self.assertEqual(result["event"]["id"], "next-mls-match")
+        self.assertEqual(result["upcoming_games"][0]["event_id"], "next-mls-match")
+        self.assertEqual(result["recent_games"][0]["event_id"], "previous-mls-match")
+        self.assertEqual(result["_sports_ticker_meta"]["endpoint"], endpoint)
+        self.assertIsNone(result["_sports_ticker_meta"]["last_error"])
+
     def test_other_soccer_picker_codes_resolve_using_unique_full_name(self):
         # WHU is an illustrative mismatched picker code in this fixture;
         # the catalog provides a different ESPN code.

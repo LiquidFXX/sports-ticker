@@ -25,15 +25,15 @@ from .spoiler_delay import DelayedScoreboardBuffer
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
-    """Set up Sports Ticker sensors."""
-    coordinator: SportsTickerCoordinator = hass.data[DOMAIN][entry.entry_id]
-    leagues = entry.options.get(CONF_LEAGUES, entry.data.get(CONF_LEAGUES, ["mlb", "nfl"]))
-    if isinstance(leagues, str): leagues = [leagues]
-    leagues = [str(league).strip().lower() for league in (leagues or []) if str(league).strip().lower() in LEAGUES]
-    entities: list[SensorEntity] = [ESPNRawScoreboard(coordinator, league) for league in leagues]
+    """Register preinitialized sensors without network calls or retry exceptions."""
+    runtime = hass.data[DOMAIN][entry.entry_id]
+    coordinator: SportsTickerCoordinator = runtime["scoreboard"]
+    auxiliary = runtime["auxiliary"]
+    leagues = coordinator.leagues
+    entities: list[SensorEntity] = [
+        ESPNRawScoreboard(coordinator, league) for league in leagues
+    ]
 
-    # Add separate delayed scoreboards only when configured. Original sensors,
-    # scoreboards used by automations, and unrelated entities stay live.
     settings = {**entry.data, **entry.options}
     try:
         spoiler_delay = int(settings.get(CONF_SPOILER_DELAY, DEFAULT_SPOILER_DELAY))
@@ -46,36 +46,32 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         )
 
     for league in leagues:
-        if league not in TEAM_LEAGUES: continue
-        next_game_coordinator = FavoriteTeamScheduleCoordinator(hass, entry, league)
-        await next_game_coordinator.async_config_entry_first_refresh()
-        entities.append(ESPNFavoriteTeamNextGame(next_game_coordinator))
+        next_game = auxiliary.get(f"next_game:{league}")
+        if next_game is not None:
+            entities.append(ESPNFavoriteTeamNextGame(next_game))
 
     if "nfl" in leagues:
-        standings_coordinator = NFLStandingsCoordinator(hass, entry, coordinator)
-        await standings_coordinator.async_load_cached_data(); await standings_coordinator.async_config_entry_first_refresh(); entities.append(ESPNNFLStandingsRaw(standings_coordinator))
-        fantasy_coordinator = NFLFantasyCoordinator(hass, entry)
-        await fantasy_coordinator.async_config_entry_first_refresh(); entities.append(ESPNNFLFantasyRaw(fantasy_coordinator))
+        entities.append(ESPNNFLStandingsRaw(auxiliary["nfl_standings"]))
+        entities.append(ESPNNFLFantasyRaw(auxiliary["nfl_fantasy"]))
 
     if "mlb" in leagues:
-        mlb_standings_coordinator = MLBStandingsCoordinator(hass, entry)
-        await mlb_standings_coordinator.async_load_cached_data(); await mlb_standings_coordinator.async_config_entry_first_refresh(); entities.append(ESPNMLBStandingsRaw(mlb_standings_coordinator)); entities.append(ESPNMLBPlayerLeaders(coordinator))
+        entities.append(ESPNMLBStandingsRaw(auxiliary["mlb_standings"]))
+        entities.append(ESPNMLBPlayerLeaders(coordinator))
 
     for league in leagues:
-        if league not in GENERIC_STANDINGS_LEAGUES: continue
-        league_standings = LeagueStandingsCoordinator(hass, entry, league)
-        await league_standings.async_load_cached_data(); await league_standings.async_config_entry_first_refresh(); entities.append(ESPNLeagueStandingsRaw(league_standings))
+        standings = auxiliary.get(f"standings:{league}")
+        if standings is not None:
+            entities.append(ESPNLeagueStandingsRaw(standings))
 
     if "cfb" in leagues:
-        rankings_coordinator = CFBRankingsCoordinator(hass, entry)
-        await rankings_coordinator.async_load_cached_data(); await rankings_coordinator.async_config_entry_first_refresh(); entities.append(ESPNCFBRankings(rankings_coordinator))
+        entities.append(ESPNCFBRankings(auxiliary["cfb_rankings"]))
 
     for league in leagues:
-        if league not in POSTSEASON_LEAGUES: continue
-        postseason_coordinator = PostseasonCoordinator(hass, entry, league, coordinator)
-        await postseason_coordinator.async_load_cached_data(); await postseason_coordinator.async_config_entry_first_refresh(); entities.append(ESPNPostseason(postseason_coordinator))
+        postseason = auxiliary.get(f"postseason:{league}")
+        if postseason is not None:
+            entities.append(ESPNPostseason(postseason))
 
-    async_add_entities(entities, update_before_add=True)
+    async_add_entities(entities, update_before_add=False)
 
 
 class ESPNRawScoreboard(CoordinatorEntity[SportsTickerCoordinator], SensorEntity):

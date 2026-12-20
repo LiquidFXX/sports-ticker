@@ -63,7 +63,7 @@ class StartupSetupTests(unittest.TestCase):
 
         class FakeCoordinator:
             instances = []
-            def __init__(self, *_args):
+            def __init__(self, *_args, **_kwargs):
                 self.loaded = False
                 self.refresh_count = 0
                 self.league = next((x for x in _args if isinstance(x, str)), None)
@@ -81,11 +81,13 @@ class StartupSetupTests(unittest.TestCase):
         namespace = {
             "asyncio": asyncio,
             "LOGGER": logging.getLogger(__name__),
-            "TEAM_LEAGUES": {"nfl"},
+            "TEAM_LEAGUES": {"nfl", "cfb"},
             "GENERIC_STANDINGS_LEAGUES": set(),
             "POSTSEASON_LEAGUES": set(),
             "FavoriteTeamScheduleCoordinator": FakeCoordinator,
-            "favorite_codes": lambda settings, league: [],
+            "favorite_codes": lambda settings, league: settings.get(
+                "favorite_teams", {}
+            ).get(league, []),
             "NFLStandingsCoordinator": FakeCoordinator,
             "NFLFantasyCoordinator": FakeCoordinator,
             "MLBStandingsCoordinator": FakeCoordinator,
@@ -93,7 +95,9 @@ class StartupSetupTests(unittest.TestCase):
         }
         exec(compile(module, "<startup-helper>", "exec"), namespace)
         scoreboard = Mock(leagues=["nfl", "cfb"])
-        entry = Mock(data={}, options={})
+        entry = Mock(data={"favorite_teams": {
+            "nfl": ["NE", "BUF"], "cfb": ["CLEM", "SC"],
+        }}, options={})
         result = asyncio.run(
             namespace["_async_prepare_auxiliary_coordinators"](
                 object(), entry, scoreboard
@@ -101,7 +105,11 @@ class StartupSetupTests(unittest.TestCase):
         )
         self.assertEqual(
             set(result),
-            {"next_game:nfl", "nfl_standings", "nfl_fantasy", "cfb_rankings"},
+            {
+                "next_game:nfl", "next_game:nfl:NE", "next_game:nfl:BUF",
+                "next_game:cfb", "next_game:cfb:CLEM", "next_game:cfb:SC",
+                "nfl_standings", "nfl_fantasy", "cfb_rankings",
+            },
         )
         self.assertTrue(all(c.refresh_count == 1 for c in result.values()))
 

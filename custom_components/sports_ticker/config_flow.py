@@ -259,8 +259,19 @@ def _favorites_schema(
     schema_dict: dict[Any, Any] = {}
 
     for league in selected_leagues:
-        choices = (available_options or {}).get(league, TEAM_OPTIONS.get(league, []))
+        choices = list((available_options or {}).get(league, TEAM_OPTIONS.get(league, [])))
         current_favorite = canonical_favorite_team(league, favorites.get(league)) or ""
+        if (
+            league == "mls"
+            and current_favorite
+            and all(str(team.get("value") or "").upper() != current_favorite for team in choices)
+        ):
+            # A previously selected live-ESPN team may be absent when offline.
+            # Preserve it in the form instead of silently clearing the favorite.
+            choices.append({
+                "value": current_favorite,
+                "label": str(favorite_names.get("mls") or current_favorite),
+            })
         known_values = {
             str(team.get("value", "")).strip().upper()
             for team in choices

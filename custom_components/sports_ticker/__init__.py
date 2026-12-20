@@ -125,13 +125,15 @@ async def _async_prepare_auxiliary_coordinators(
             # Keep the existing first-favorite coordinator and add one
             # independent coordinator for each selected team. Entity IDs use
             # league + code to remain stable when selection order changes.
-            coordinators[f"next_game:{league}"] = FavoriteTeamScheduleCoordinator(
-                hass, entry, league
-            )
+            primary = FavoriteTeamScheduleCoordinator(hass, entry, league)
+            coordinators[f"next_game:{league}"] = primary
             opts = {**entry.data, **entry.options}
-            for code in favorite_codes(opts, league):
-                coordinators[f"next_game:{league}:{code}"] = FavoriteTeamScheduleCoordinator(
-                    hass, entry, league, team_code=code
+            for index, code in enumerate(favorite_codes(opts, league)):
+                # The legacy and first team-specific sensors share a data
+                # coordinator; this prevents fetching that schedule twice.
+                coordinators[f"next_game:{league}:{code}"] = (
+                    primary if index == 0
+                    else FavoriteTeamScheduleCoordinator(hass, entry, league, team_code=code)
                 )
         if league in GENERIC_STANDINGS_LEAGUES:
             coordinators[f"standings:{league}"] = LeagueStandingsCoordinator(
@@ -174,8 +176,11 @@ async def _async_prepare_auxiliary_coordinators(
         async with limiter:
             await prepare(name, coordinator)
 
+    unique_coordinators: dict[int, tuple[str, object]] = {}
+    for name, coordinator in coordinators.items():
+        unique_coordinators.setdefault(id(coordinator), (name, coordinator))
     await asyncio.gather(
-        *(limited_prepare(name, coordinator) for name, coordinator in coordinators.items())
+        *(limited_prepare(name, coordinator) for name, coordinator in unique_coordinators.values())
     )
     return coordinators
 

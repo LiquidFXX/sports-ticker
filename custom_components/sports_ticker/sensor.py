@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .favorite_team_codes import canonical_favorite_team
+from .favorites import favorite_codes, favorite_names, mark_favorite_events
 from .cfb_rankings import CFBRankingsCoordinator, ESPNCFBRankings
 from .const import DOMAIN, CONF_LEAGUES, CONF_FAVORITE_TEAMS, CONF_FAVORITE_TEAM_NAMES, LEAGUES, LEAGUE_LABELS, TEAM_OPTIONS, CONF_TICKER_SPEED, DEFAULT_TICKER_SPEED, CONF_TICKER_THEME, DEFAULT_TICKER_THEME, CONF_SPOILER_DELAY, DEFAULT_SPOILER_DELAY, SPOILER_DELAY_OPTIONS
 from .coordinator import MLB_PLAYER_LEADERS_KEY, SportsTickerCoordinator
@@ -50,6 +50,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
         next_game = auxiliary.get(f"next_game:{league}")
         if next_game is not None:
             entities.append(ESPNFavoriteTeamNextGame(next_game))
+        for code in favorite_codes(settings, league):
+            team_next_game = auxiliary.get(f"next_game:{league}:{code}")
+            if team_next_game is not None:
+                entities.append(
+                    ESPNFavoriteTeamNextGame(team_next_game, team_code=code)
+                )
 
     if "nfl" in leagues:
         entities.append(ESPNNFLStandingsRaw(auxiliary["nfl_standings"]))
@@ -103,21 +109,36 @@ class ESPNRawScoreboard(CoordinatorEntity[SportsTickerCoordinator], SensorEntity
         data = self._get_data()
         opts = {**self.coordinator.entry.data, **self.coordinator.entry.options}; meta = data.get("_sports_ticker_meta", {})
         if not isinstance(meta, dict): meta = {}
-        favorite_teams = opts.get(CONF_FAVORITE_TEAMS, {})
-        if not isinstance(favorite_teams, dict): favorite_teams = {}
-        favorite_team = canonical_favorite_team(self.league, favorite_teams.get(self.league))
-        return {"league": self.league, "league_name": self.league_name, "favorite_team": favorite_team, "favorite_team_name": self._favorite_team_name(favorite_team), "has_favorite_team": bool(favorite_team), "stale": bool(meta.get("stale", False)), "source": meta.get("source"), "last_successful_update": meta.get("last_successful_update"), "last_attempted_update": meta.get("last_attempted_update"), "last_error": meta.get("last_error"), "events": data.get("events", []), "leagues": data.get("leagues"), "day": data.get("day"), "season": data.get("season"), "next": data.get("next"), "ticker_speed": int(opts.get(CONF_TICKER_SPEED, DEFAULT_TICKER_SPEED)), "ticker_theme": str(opts.get(CONF_TICKER_THEME, DEFAULT_TICKER_THEME))}
+        codes = favorite_codes(opts, self.league)
+        favorite = codes[0] if codes else None
+        attrs = {
+            "league": self.league,
+            "league_name": self.league_name,
+            # Legacy scalar attributes remain unchanged for existing cards.
+            "favorite_team": favorite,
+            "favorite_team_name": self._favorite_team_name(favorite),
+            "favorite_teams": codes,
+            "has_favorite_team": bool(codes),
+            "stale": bool(meta.get("stale", False)),
+            "source": meta.get("source"),
+            "last_successful_update": meta.get("last_successful_update"),
+            "last_attempted_update": meta.get("last_attempted_update"),
+            "last_error": meta.get("last_error"),
+            "events": mark_favorite_events(data.get("events", []), codes),
+            "leagues": data.get("leagues"),
+            "day": data.get("day"),
+            "season": data.get("season"),
+            "next": data.get("next"),
+            "ticker_speed": int(opts.get(CONF_TICKER_SPEED, DEFAULT_TICKER_SPEED)),
+            "ticker_theme": str(opts.get(CONF_TICKER_THEME, DEFAULT_TICKER_THEME)),
+        }
+        return attrs
 
     def _favorite_team_name(self, favorite_team: str | None) -> str | None:
-        if not favorite_team: return None
-        for team in TEAM_OPTIONS.get(self.league, []):
-            if team.get("value") == favorite_team: return team.get("label")
+        if not favorite_team:
+            return None
         opts = {**self.coordinator.entry.data, **self.coordinator.entry.options}
-        favorite_names = opts.get(CONF_FAVORITE_TEAM_NAMES, {})
-        if isinstance(favorite_names, dict):
-            custom_name = str(favorite_names.get(self.league, "") or "").strip()
-            if custom_name: return custom_name
-        return favorite_team
+        return favorite_names(opts, self.league).get(favorite_team, favorite_team)
 
 
 class ESPNDelayedScoreboard(ESPNRawScoreboard):

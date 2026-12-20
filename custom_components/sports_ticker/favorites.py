@@ -70,10 +70,12 @@ def mark_favorite_events(events: Any, favorite_teams: list[str]) -> list[Any]:
         if not isinstance(event, dict):
             continue
         event_favorite = False
-        for competition in event.get("competitions", []):
+        competitions = event.get("competitions")
+        for competition in competitions if isinstance(competitions, list) else []:
             if not isinstance(competition, dict):
                 continue
-            for competitor in competition.get("competitors", []):
+            competitors = competition.get("competitors")
+            for competitor in competitors if isinstance(competitors, list) else []:
                 if not isinstance(competitor, dict):
                     continue
                 team = competitor.get("team")

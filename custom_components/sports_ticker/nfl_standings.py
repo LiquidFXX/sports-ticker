@@ -16,6 +16,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
+from .favorites import favorite_codes, mark_favorite_standings
 from .const import CONF_FAVORITE_TEAMS, CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL, DOMAIN
 from .coordinator import SportsTickerCoordinator
 from .nfl_standings_parser import normalize_nfl_standings
@@ -76,6 +77,7 @@ class NFLStandingsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         stored = await self._store.async_load()
         if isinstance(stored, dict):
             self._last_good_data = stored
+            self._apply_current_favorite(stored)
             self.data = stored
 
     async def _async_update_data(self) -> dict[str, Any]:
@@ -90,6 +92,7 @@ class NFLStandingsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 week=self._scoreboard_week(),
                 updated_at=now,
             )
+            self._apply_current_favorite(normalized)
             normalized["_sports_ticker_meta"] = {
                 "stale": False,
                 "source": "espn",
@@ -146,38 +149,16 @@ class NFLStandingsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise ValueError("ESPN NFL standings response did not contain conference groups")
         return payload
 
-    def _favorite_team(self) -> str | None:
-        """Return the selected NFL favorite team abbreviation."""
+    def _favorite_teams(self) -> list[str]:
         opts = {**self.entry.data, **self.entry.options}
-        favorite_teams = opts.get(CONF_FAVORITE_TEAMS, {})
-        if not isinstance(favorite_teams, dict):
-            return None
-        favorite = favorite_teams.get("nfl")
-        return str(favorite).strip().upper() if favorite else None
+        return favorite_codes(opts, "nfl")
+
+    def _favorite_team(self) -> str | None:
+        favorites = self._favorite_teams()
+        return favorites[0] if favorites else None
 
     def _apply_current_favorite(self, data: dict[str, Any]) -> None:
-        """Refresh favorite-team flags on cached standings after option changes."""
-        favorite = self._favorite_team()
-        data["favorite_team"] = favorite
-
-        conferences = data.get("conferences")
-        if isinstance(conferences, dict):
-            for rows in conferences.values():
-                if not isinstance(rows, list):
-                    continue
-                for row in rows:
-                    if isinstance(row, dict):
-                        row["favorite"] = bool(
-                            favorite and str(row.get("abbreviation") or "").upper() == favorite
-                        )
-
-        teams = data.get("teams")
-        if isinstance(teams, list):
-            for row in teams:
-                if isinstance(row, dict):
-                    row["favorite"] = bool(
-                        favorite and str(row.get("abbreviation") or "").upper() == favorite
-                    )
+        mark_favorite_standings(data, self._favorite_teams())
 
     def _scoreboard_week(self) -> int | None:
         """Reuse ESPN week metadata already fetched by the scoreboard coordinator."""
@@ -223,6 +204,7 @@ class NFLStandingsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "season_type_name": None,
             "week": self._scoreboard_week(),
             "favorite_team": self._favorite_team(),
+            "favorite_teams": self._favorite_teams(),
             "updated_at": None,
             "conferences": {"AFC": [], "NFC": []},
             "divisions": {},
@@ -305,6 +287,7 @@ class ESPNNFLStandingsRaw(CoordinatorEntity[NFLStandingsCoordinator], SensorEnti
             "season_type_name": data.get("season_type_name"),
             "week": data.get("week"),
             "favorite_team": data.get("favorite_team"),
+            "favorite_teams": data.get("favorite_teams", []),
             "updated_at": data.get("updated_at"),
             "conferences": data.get("conferences", {"AFC": [], "NFC": []}),
             "divisions": data.get("divisions", {}),

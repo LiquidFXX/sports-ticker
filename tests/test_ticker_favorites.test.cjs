@@ -99,3 +99,30 @@ test("pinning can be disabled to retain ESPN event order", () => {
   assert.ok(el.shadowRoot.innerHTML.indexOf("TOR")
     < el.shadowRoot.innerHTML.indexOf("BOS"));
 });
+
+
+const highlightsSource = path.resolve(__dirname,
+  "../custom_components/sports_ticker/frontend/sports-ticker-highlights-card.js");
+vm.runInNewContext(fs.readFileSync(highlightsSource, "utf8"), context);
+const Highlights = registry.get("sports-ticker-highlights-card");
+
+test("Highlights favorite matching accepts multiple selected teams", () => {
+  const el = Object.create(Highlights.prototype);
+  const game = {
+    away: { team: { abbreviation: "DET" } },
+    home: { team: { abbreviation: "NYR" } },
+  };
+  assert.ok(el._isFavoriteGame(game, ["BOS", "DET"]));
+  assert.ok(!el._isFavoriteGame(game, ["BOS", "TOR"]));
+});
+
+test("Highlights favorite-only mode selects either configured favorite", () => {
+  const el = Object.create(Highlights.prototype);
+  el._config = { favorite_only: true, prefer_favorite: true };
+  const games = [
+    { favorite: false, event: { id: "regular" } },
+    { favorite: true, event: { id: "detroit" } },
+  ];
+  assert.equal(el._selectGame(games, ["BOS", "DET"]).game.event.id, "detroit");
+  assert.match(el._selectGame(games, []).error, /No favorite team/);
+});

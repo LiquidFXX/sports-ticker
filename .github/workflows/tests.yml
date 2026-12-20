@@ -31,5 +31,8 @@ jobs:
           node --check custom_components/sports_ticker/frontend/sports-ticker-card-v2.js
           node --check custom_components/sports_ticker/frontend/sports-ticker-card-editor-v4.js
 
+      - name: Test ticker favorite filtering and pinning
+        run: node --test tests/*.test.cjs
+
       - name: Run unit tests
         run: python -m unittest discover -s tests -v

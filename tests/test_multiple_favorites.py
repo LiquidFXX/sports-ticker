@@ -231,6 +231,18 @@ class MultipleFavoritesTests(unittest.TestCase):
                "favorite_team_names": {"mls": {"NE": "Revolution", "MIA": "Inter Miami CF"}}}
         self.assertEqual(favorite["favorite_names"](new, "mls")["NE"], "Revolution")
 
+    def test_offline_options_save_keeps_names_of_espn_discovered_clubs(self):
+        names = picker["_submitted_favorite_names"](
+            ["mls"],
+            {"favorite_team_mls": ["NEW", "NE"]},
+            {"mls": ["NEW", "NE"]},
+            {"mls": constants.TEAM_OPTIONS["mls"]},
+            {"mls": {"NEW": "New MLS Club", "NE": "Revolution"}},
+        )
+        self.assertEqual(names["mls"]["NEW"], "New MLS Club")
+        # A current catalog label supersedes an older stored label.
+        self.assertEqual(names["mls"]["NE"], "New England Revolution")
+
     def test_game_flags_for_every_favorite_without_mutating_espn_snapshot(self):
         raw = [
             {"id": "one", "competitions": [{"competitors": [

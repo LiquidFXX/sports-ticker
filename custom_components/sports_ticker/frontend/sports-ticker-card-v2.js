@@ -1,4 +1,4 @@
-const CARD_VERSION = "0.6.4";
+const CARD_VERSION = "0.6.5";
 
 const htmlEscape = (value) => String(value ?? "")
   .replaceAll("&", "&amp;")
@@ -75,6 +75,8 @@ const PRESETS = {
       ticker_seconds_per_game: 8,
       ticker_pause_on_hover: true,
       ticker_max_games_per_sport: 20,
+      ticker_pin_favorites: true,
+      ticker_favorites_only: false,
     },
   },
   cfb_rankings: {
@@ -341,7 +343,10 @@ class SportsTickerCard extends HTMLElement {
   }
 
   _renderGame(attrs, events) {
-    const event = this._selectEvent(events, attrs.favorite_team, this._config.event_id);
+    const event = this._selectEvent(
+      events, asArray(attrs.favorite_teams).length ? attrs.favorite_teams : attrs.favorite_team,
+      this._config.event_id
+    );
     const game = this._normalizeEvent(event, "generic");
     if (!game) {
       this.shadowRoot.innerHTML = this._styles() + this._message("Game data is not available.");
@@ -391,17 +396,34 @@ class SportsTickerCard extends HTMLElement {
       const def = SPORT_DEFS[key];
       const entityId = scoreboardEntityForLeague(this._hass, key, this._config.use_delayed_scores === true);
       const stateObj = entityId ? this._hass.states[entityId] : null;
-      const events = asArray(stateObj?.attributes?.events);
-      const games = events.slice(0, maxPerSport)
+      const attrs = stateObj?.attributes || {};
+      const favorites = asArray(attrs.favorite_teams).length
+        ? attrs.favorite_teams : attrs.favorite_team ? [attrs.favorite_team] : [];
+      const codes = new Set(favorites.map((value) => String(value).toUpperCase()));
+      let games = asArray(attrs.events)
         .map((event) => this._normalizeEvent(event, def.kind))
-        .filter(Boolean);
+        .filter(Boolean)
+        .map((game) => ({
+          ...game,
+          favorite: game.home.favorite || game.away.favorite
+            || codes.has(String(game.home.abbreviation).toUpperCase())
+            || codes.has(String(game.away.abbreviation).toUpperCase()),
+        }));
+      if (this._config.ticker_favorites_only === true) {
+        games = games.filter((game) => game.favorite);
+      } else if (this._config.ticker_pin_favorites !== false) {
+        games.sort((a, b) => Number(b.favorite) - Number(a.favorite));
+      }
+      games = games.slice(0, maxPerSport);
       if (games.length) groups.push({ key, ...def, games });
     }
 
     if (!groups.length) {
-      const message = this._config.use_delayed_scores === true
-        ? "No delayed scores are available yet. Enable Spoiler Delay in Sports Ticker settings and allow the first hold period to finish."
-        : "No games are available for the selected ticker sports. Make sure those leagues are enabled in Sports Ticker.";
+      const message = this._config.ticker_favorites_only === true
+        ? "No games involving your selected favorite teams are available."
+        : this._config.use_delayed_scores === true
+          ? "No delayed scores are available yet. Enable Spoiler Delay in Sports Ticker settings and allow the first hold period to finish."
+          : "No games are available for the selected ticker sports. Make sure those leagues are enabled in Sports Ticker.";
       this.shadowRoot.innerHTML = this._styles() + this._message(message);
       return;
     }
@@ -469,7 +491,8 @@ class SportsTickerCard extends HTMLElement {
         ? `<span class="final-status">${htmlEscape(game.status || "FINAL")}</span>`
         : `<span class="kickoff">${htmlEscape(game.detail)}</span>`;
 
-    return `<div class="ticker-game">
+    return `<div class="ticker-game ${game.favorite ? "favorite" : ""}">
+      ${game.favorite ? '<span class="ticker-favorite" aria-label="Favorite game">★</span>' : ""}
       ${awayLogo}<span class="team-abbr">${htmlEscape(game.away.abbreviation || game.away.name)}</span>
       ${score}
       <span class="team-abbr">${htmlEscape(game.home.abbreviation || game.home.name)}</span>${homeLogo}
@@ -489,11 +512,16 @@ class SportsTickerCard extends HTMLElement {
       const configured = events.find((event) => String(event?.id) === String(eventId));
       if (configured) return configured;
     }
-    if (favoriteTeam) {
-      const favorite = String(favoriteTeam).toUpperCase();
+    const favorites = new Set(
+      (Array.isArray(favoriteTeam) ? favoriteTeam : favoriteTeam ? [favoriteTeam] : [])
+        .map((value) => String(value).toUpperCase())
+    );
+    if (favorites.size) {
       const match = events.find((event) => asArray(event?.competitions?.[0]?.competitors).some((competitor) => {
         const team = competitor?.team ?? {};
-        return [team.abbreviation, team.shortDisplayName, team.displayName].filter(Boolean).some((value) => String(value).toUpperCase() === favorite);
+        return Boolean(competitor?.favorite || team.favorite) ||
+          [team.abbreviation, team.shortDisplayName, team.displayName]
+            .filter(Boolean).some((value) => favorites.has(String(value).toUpperCase()));
       }));
       if (match) return match;
     }
@@ -548,6 +576,7 @@ class SportsTickerCard extends HTMLElement {
       score: competitor?.score ?? "0",
       record: overall?.summary || "",
       winner: Boolean(competitor?.winner),
+      favorite: Boolean(competitor?.favorite || team.favorite),
     };
   }
 
@@ -604,7 +633,7 @@ class SportsTickerCard extends HTMLElement {
       .cfb-rankings-card{overflow:hidden;border-radius:18px;background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color)}.cfb-rankings-shell{width:100%;min-width:0;color:var(--primary-text-color);background:var(--ha-card-background,var(--card-background-color))}.cfb-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:17px 18px 14px;border-bottom:1px solid var(--divider-color)}.cfb-header-main{min-width:0}.cfb-eyebrow{margin-bottom:4px;color:var(--secondary-text-color);font-size:8px;font-weight:900;letter-spacing:1.4px}.cfb-title{overflow:hidden;color:var(--primary-text-color);font-size:clamp(17px,2.5cqw,21px);font-weight:950;line-height:1.1;letter-spacing:.2px;white-space:nowrap;text-overflow:ellipsis}.cfb-subtitle{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-top:6px;color:var(--secondary-text-color);font-size:9px;font-weight:750}.cfb-poll{color:var(--primary-color);font-weight:900}.cfb-dot{opacity:.4}.cfb-header-badges{flex:0 0 auto;display:flex;align-items:center;gap:6px}.cfb-status,.cfb-top25{padding:5px 8px;border-radius:999px;font-size:8px;font-weight:900;letter-spacing:.5px;border:1px solid var(--divider-color)}.cfb-status.current{color:var(--success-color);background:color-mix(in srgb,var(--success-color) 8%,transparent)}.cfb-status.cached{color:var(--warning-color);background:color-mix(in srgb,var(--warning-color) 8%,transparent)}.cfb-top25{color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color) 5%,transparent)}.cfb-top-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:var(--divider-color);border-bottom:1px solid var(--divider-color)}.cfb-top-team{min-width:0;display:flex;align-items:center;justify-content:center;gap:5px;padding:8px 6px;background:var(--ha-card-background,var(--card-background-color));color:var(--secondary-text-color);font-size:9px;font-weight:800;white-space:nowrap;overflow:hidden}.cfb-top-team img{width:19px;height:19px;object-fit:contain}.cfb-top-rank{color:var(--primary-text-color);font-size:11px;font-weight:950}.cfb-top-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cfb-columns{display:grid;grid-template-columns:34px minmax(0,1fr) 150px;gap:8px;padding:8px 12px;color:var(--secondary-text-color);background:color-mix(in srgb,var(--primary-text-color) 2%,transparent);border-bottom:1px solid var(--divider-color);font-size:7px;font-weight:900;letter-spacing:.9px}.cfb-columns span:last-child{text-align:right}.cfb-rankings-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.cfb-ranking-row{position:relative;min-width:0;display:grid;grid-template-columns:34px 38px minmax(0,1fr) auto;align-items:center;gap:7px;min-height:55px;padding:6px 11px;box-sizing:border-box;border-bottom:1px solid var(--divider-color)}.cfb-ranking-row:nth-child(odd){border-right:1px solid var(--divider-color)}.cfb-ranking-row::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--team-color);opacity:.8}.cfb-ranking-row:hover{background:color-mix(in srgb,var(--team-color) 5%,transparent)}.cfb-rank-number{text-align:center;color:var(--primary-text-color);font-size:18px;font-weight:950;font-variant-numeric:tabular-nums}.cfb-logo-shell{width:34px;height:34px;display:flex;align-items:center;justify-content:center;padding:2px;box-sizing:border-box;border-radius:9px;background:color-mix(in srgb,var(--primary-text-color) 5%,transparent);border:1px solid var(--divider-color)}.cfb-team-logo{width:28px;height:28px;object-fit:contain}.cfb-logo-fallback{color:var(--secondary-text-color);font-size:8px;font-weight:900}.cfb-team-info{min-width:0}.cfb-team-name{overflow:hidden;color:var(--primary-text-color);font-size:12px;font-weight:900;line-height:1.15;white-space:nowrap;text-overflow:ellipsis}.cfb-team-meta{display:flex;align-items:center;gap:4px;margin-top:3px;color:var(--secondary-text-color);font-size:8px;font-weight:700}.cfb-record{font-weight:850}.cfb-ranking-stats{display:flex;align-items:center;justify-content:flex-end;gap:9px}.cfb-stat{min-width:30px;display:flex;flex-direction:column;align-items:center;gap:1px}.cfb-stat strong{color:var(--primary-text-color);font-size:10px;font-weight:900;font-variant-numeric:tabular-nums}.cfb-stat span{color:var(--secondary-text-color);font-size:6px;font-weight:900;letter-spacing:.5px}.cfb-move{min-width:25px;display:flex;align-items:center;justify-content:center;gap:2px;font-size:9px;font-weight:950;font-variant-numeric:tabular-nums}.cfb-move.up{color:var(--success-color)}.cfb-move.down{color:var(--error-color)}.cfb-move.same{color:var(--secondary-text-color)}.cfb-move.new{color:var(--primary-color);font-size:8px}.cfb-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;color:var(--secondary-text-color);font-size:7px;font-weight:750}
       @container(max-width:750px){.cfb-rankings-list{grid-template-columns:1fr}.cfb-ranking-row:nth-child(odd){border-right:none}.cfb-columns{display:none}.cfb-ranking-row{grid-template-columns:30px 34px minmax(0,1fr) auto;gap:6px;min-height:46px;padding:4px 9px}.cfb-rank-number{font-size:16px}.cfb-logo-shell{width:30px;height:30px;border-radius:8px}.cfb-team-logo{width:24px;height:24px}.cfb-team-name{font-size:11px}.cfb-team-meta{margin-top:2px;font-size:7px}.cfb-ranking-stats{gap:6px}.cfb-stat{min-width:27px}.cfb-stat strong{font-size:9px}.cfb-move{min-width:22px;font-size:8px}}
       @container(max-width:500px){.cfb-header{padding:13px 12px 10px}.cfb-title{font-size:15px}.cfb-header-badges{flex-direction:column;align-items:flex-end}.cfb-top-team{flex-direction:column;gap:2px;padding:5px 2px;font-size:7px}.cfb-top-team img{width:17px;height:17px}.cfb-ranking-row{grid-template-columns:28px 32px minmax(0,1fr) auto;gap:5px;min-height:43px;padding:3px 8px}.cfb-rank-number{font-size:15px}.cfb-logo-shell{width:28px;height:28px}.cfb-team-logo{width:22px;height:22px}.cfb-team-name{font-size:10px}.cfb-team-meta{font-size:7px}.cfb-votes{display:none}.cfb-ranking-stats{gap:4px}.cfb-stat{min-width:25px}.cfb-stat strong{font-size:9px}.cfb-footer{flex-direction:column;align-items:flex-start;gap:3px;padding:8px 10px}}
-      .ticker-ha-card{padding:0;background:transparent}.ticker-shell{position:relative;width:100%;height:62px;display:grid;grid-template-columns:112px minmax(0,1fr);overflow:hidden;box-sizing:border-box;color:rgba(255,255,255,.96);background:linear-gradient(135deg,rgba(16,24,38,.74),rgba(8,17,31,.60));backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);font-family:var(--paper-font-body1_-_font-family,inherit)}.ticker-shell:before{content:"";position:absolute;z-index:1;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.025) 45%,rgba(255,255,255,.01))}.ticker-shell:after{content:"";position:absolute;z-index:50;inset:0;pointer-events:none;border:1px solid rgba(255,255,255,.09);box-sizing:border-box}.league-label{position:relative;z-index:20;width:112px;height:100%;overflow:hidden;border-right:1px solid rgba(255,255,255,.14);box-shadow:8px 0 20px rgba(0,0,0,.14)}.league-name{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0 12px;box-sizing:border-box;color:rgba(255,255,255,.99);background:linear-gradient(145deg,color-mix(in srgb,var(--league-accent) 58%,transparent),rgba(20,27,42,.64));backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);white-space:nowrap;text-align:center;text-shadow:0 2px 4px rgba(0,0,0,.45);opacity:0;visibility:hidden}.league-name:before{content:"";position:absolute;left:0;bottom:0;width:100%;height:3px;background:var(--league-accent);box-shadow:0 0 12px color-mix(in srgb,var(--league-accent) 60%,transparent)}.league-name:first-child{opacity:1;visibility:visible}.league-text{position:relative;z-index:2;line-height:1;font-size:19px;font-weight:950;letter-spacing:1px}.ticker-window{position:relative;z-index:4;width:100%;height:100%;min-width:0;overflow:hidden}.ticker-glow{position:absolute;z-index:0;top:-60px;left:20%;width:55%;height:120px;pointer-events:none;border-radius:50%;background:rgba(255,255,255,.045);filter:blur(28px)}.ticker-track{position:absolute;z-index:3;top:0;left:0;height:100%;display:flex;align-items:stretch;width:max-content;animation:glass-sports-scroll var(--ticker-duration,90s) linear infinite;animation-delay:var(--ticker-delay,0s);will-change:transform}.ticker-set{height:100%;display:flex;align-items:stretch;flex-shrink:0}@keyframes glass-sports-scroll{from{transform:translate3d(0,0,0)}to{transform:translate3d(-50%,0,0)}}.pause-on-hover:hover .ticker-track,.pause-on-hover:hover .league-name{animation-play-state:paused}.ticker-game{position:relative;width:255px;min-width:255px;max-width:255px;height:100%;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;box-sizing:border-box;white-space:nowrap;overflow:hidden;border-right:1px solid rgba(255,255,255,.10);background:linear-gradient(90deg,rgba(255,255,255,.012),rgba(255,255,255,.03),rgba(255,255,255,.012))}.team-logo-shell{width:36px;height:36px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;padding:4px;box-sizing:border-box;border-radius:11px;background:linear-gradient(145deg,rgba(255,255,255,.97),rgba(235,242,250,.84));border:1px solid rgba(255,255,255,.88);box-shadow:0 3px 9px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,1)}.team-logo{width:27px;height:27px;object-fit:contain;flex:0 0 auto;filter:drop-shadow(0 1px 1px rgba(0,0,0,.13))}.logo-fallback{width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#182132;font-size:8px;font-weight:950}.logo-hidden{display:none}.team-abbr{font-size:10px;font-weight:900;letter-spacing:.2px;color:rgba(255,255,255,.88)}.score{color:rgba(255,255,255,.99);font-size:17px;font-weight:900;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,.30);flex:0 0 auto}.ticker-game .score-separator{color:rgba(255,255,255,.25);font-size:10px;flex:0 0 auto}.at{color:rgba(255,255,255,.50);font-size:10px;font-weight:900;flex:0 0 auto}.kickoff{margin-left:3px;padding:4px 7px;border-radius:999px;color:rgba(235,244,255,.90);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.09);font-size:9px;font-weight:850;letter-spacing:.1px;flex:0 0 auto}.live-status{display:flex;align-items:center;gap:3px;margin-left:2px;padding:4px 6px;border-radius:999px;color:#ffb1b8;background:rgba(255,49,69,.11);border:1px solid rgba(255,80,95,.18);font-size:8px;font-weight:900;letter-spacing:.1px;white-space:nowrap;flex:0 0 auto}.status-detail{color:rgba(255,225,228,.84);white-space:nowrap}.ticker-live-dot{width:6px;height:6px;flex:0 0 auto;border-radius:50%;background:#ff4052;box-shadow:0 0 7px rgba(255,55,75,.70)}.final-status{margin-left:2px;padding:4px 6px;border-radius:999px;color:rgba(236,241,248,.82);background:rgba(255,255,255,.06);font-size:8px;font-weight:900}
+      .ticker-ha-card{padding:0;background:transparent}.ticker-shell{position:relative;width:100%;height:62px;display:grid;grid-template-columns:112px minmax(0,1fr);overflow:hidden;box-sizing:border-box;color:rgba(255,255,255,.96);background:linear-gradient(135deg,rgba(16,24,38,.74),rgba(8,17,31,.60));backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);font-family:var(--paper-font-body1_-_font-family,inherit)}.ticker-shell:before{content:"";position:absolute;z-index:1;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.025) 45%,rgba(255,255,255,.01))}.ticker-shell:after{content:"";position:absolute;z-index:50;inset:0;pointer-events:none;border:1px solid rgba(255,255,255,.09);box-sizing:border-box}.league-label{position:relative;z-index:20;width:112px;height:100%;overflow:hidden;border-right:1px solid rgba(255,255,255,.14);box-shadow:8px 0 20px rgba(0,0,0,.14)}.league-name{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0 12px;box-sizing:border-box;color:rgba(255,255,255,.99);background:linear-gradient(145deg,color-mix(in srgb,var(--league-accent) 58%,transparent),rgba(20,27,42,.64));backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);white-space:nowrap;text-align:center;text-shadow:0 2px 4px rgba(0,0,0,.45);opacity:0;visibility:hidden}.league-name:before{content:"";position:absolute;left:0;bottom:0;width:100%;height:3px;background:var(--league-accent);box-shadow:0 0 12px color-mix(in srgb,var(--league-accent) 60%,transparent)}.league-name:first-child{opacity:1;visibility:visible}.league-text{position:relative;z-index:2;line-height:1;font-size:19px;font-weight:950;letter-spacing:1px}.ticker-window{position:relative;z-index:4;width:100%;height:100%;min-width:0;overflow:hidden}.ticker-glow{position:absolute;z-index:0;top:-60px;left:20%;width:55%;height:120px;pointer-events:none;border-radius:50%;background:rgba(255,255,255,.045);filter:blur(28px)}.ticker-track{position:absolute;z-index:3;top:0;left:0;height:100%;display:flex;align-items:stretch;width:max-content;animation:glass-sports-scroll var(--ticker-duration,90s) linear infinite;animation-delay:var(--ticker-delay,0s);will-change:transform}.ticker-set{height:100%;display:flex;align-items:stretch;flex-shrink:0}@keyframes glass-sports-scroll{from{transform:translate3d(0,0,0)}to{transform:translate3d(-50%,0,0)}}.pause-on-hover:hover .ticker-track,.pause-on-hover:hover .league-name{animation-play-state:paused}.ticker-game{position:relative;width:255px;min-width:255px;max-width:255px;height:100%;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;box-sizing:border-box;white-space:nowrap;overflow:hidden;border-right:1px solid rgba(255,255,255,.10);background:linear-gradient(90deg,rgba(255,255,255,.012),rgba(255,255,255,.03),rgba(255,255,255,.012))}.ticker-game.favorite{background:linear-gradient(90deg,rgba(250,204,21,.07),rgba(255,255,255,.035),rgba(250,204,21,.055));box-shadow:inset 0 2px rgba(250,204,21,.42)}.ticker-favorite{position:absolute;left:4px;top:3px;font-size:10px;line-height:1;color:#facc15;text-shadow:0 0 8px rgba(250,204,21,.4)}.team-logo-shell{width:36px;height:36px;display:flex;align-items:center;justify-content:center;flex:0 0 auto;padding:4px;box-sizing:border-box;border-radius:11px;background:linear-gradient(145deg,rgba(255,255,255,.97),rgba(235,242,250,.84));border:1px solid rgba(255,255,255,.88);box-shadow:0 3px 9px rgba(0,0,0,.16),inset 0 1px 0 rgba(255,255,255,1)}.team-logo{width:27px;height:27px;object-fit:contain;flex:0 0 auto;filter:drop-shadow(0 1px 1px rgba(0,0,0,.13))}.logo-fallback{width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#182132;font-size:8px;font-weight:950}.logo-hidden{display:none}.team-abbr{font-size:10px;font-weight:900;letter-spacing:.2px;color:rgba(255,255,255,.88)}.score{color:rgba(255,255,255,.99);font-size:17px;font-weight:900;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px rgba(0,0,0,.30);flex:0 0 auto}.ticker-game .score-separator{color:rgba(255,255,255,.25);font-size:10px;flex:0 0 auto}.at{color:rgba(255,255,255,.50);font-size:10px;font-weight:900;flex:0 0 auto}.kickoff{margin-left:3px;padding:4px 7px;border-radius:999px;color:rgba(235,244,255,.90);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.09);font-size:9px;font-weight:850;letter-spacing:.1px;flex:0 0 auto}.live-status{display:flex;align-items:center;gap:3px;margin-left:2px;padding:4px 6px;border-radius:999px;color:#ffb1b8;background:rgba(255,49,69,.11);border:1px solid rgba(255,80,95,.18);font-size:8px;font-weight:900;letter-spacing:.1px;white-space:nowrap;flex:0 0 auto}.status-detail{color:rgba(255,225,228,.84);white-space:nowrap}.ticker-live-dot{width:6px;height:6px;flex:0 0 auto;border-radius:50%;background:#ff4052;box-shadow:0 0 7px rgba(255,55,75,.70)}.final-status{margin-left:2px;padding:4px 6px;border-radius:999px;color:rgba(236,241,248,.82);background:rgba(255,255,255,.06);font-size:8px;font-weight:900}
       @media(prefers-reduced-motion:reduce){.ticker-track,.league-name{animation:none!important}.ticker-window{overflow-x:auto}.ticker-set[aria-hidden="true"]{display:none}.league-name{display:none}.league-name:first-child{display:flex;opacity:1;visibility:visible}}
       @container(max-width:600px){.ticker-shell{height:54px;grid-template-columns:86px minmax(0,1fr)}.league-label{width:86px}.league-text{font-size:15px}.ticker-game{width:220px;min-width:220px;max-width:220px;padding:0 8px;gap:4px}.team-logo-shell{width:31px;height:31px;border-radius:9px}.team-logo{width:23px;height:23px}.score{font-size:15px}.team-abbr{font-size:9px}.kickoff,.live-status,.final-status{font-size:7px;padding:3px 5px}}
       @media(max-width:420px){:host{--st-gap:8px}.card{padding:14px 12px}.logo-wrap{height:58px}.logo{max-width:54px;max-height:54px}.team-name{font-size:12px}.center{min-width:78px}.detail{max-width:105px;font-size:10px}.footer{gap:8px}.card.compact{padding:10px}.card.compact .logo-wrap{height:42px}.card.compact .logo{max-width:38px;max-height:38px}.card.compact .center{min-width:62px}}

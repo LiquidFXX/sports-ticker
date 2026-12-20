@@ -13,6 +13,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers import selector
 
 from .favorite_team_codes import canonical_favorite_team
+from .favorites import favorite_names, normalize_favorites
 from .league_data import site_resource_url
 from .mls_favorites import espn_mls_teams, merge_mls_options
 from .const import (
@@ -71,10 +72,10 @@ async def _async_mls_team_choices(hass: Any) -> list[dict[str, str]]:
 
 
 def _team_options(
-    league: str, choices: list[dict[str, str]] | None = None
+    league: str, choices: list[dict[str, str]] | None = None, *, multiple: bool = False
 ) -> list[selector.SelectOptionDict]:
     """Return favorite team options for a league."""
-    options: list[selector.SelectOptionDict] = [
+    options: list[selector.SelectOptionDict] = [] if multiple else [
         {
             "value": "",
             "label": "No favorite team",
@@ -249,62 +250,53 @@ def _basic_settings(
 
 def _favorites_schema(
     selected_leagues: list[str],
-    current_favorites: dict[str, str] | None = None,
-    current_favorite_names: dict[str, str] | None = None,
+    current_favorites: dict[str, Any] | None = None,
+    current_favorite_names: dict[str, Any] | None = None,
     available_options: dict[str, list[dict[str, str]]] | None = None,
 ) -> vol.Schema:
-    """Build the favorite-team schema for selected leagues."""
-    favorites = current_favorites or {}
-    favorite_names = current_favorite_names or {}
+    """Build ordered multi-select pickers; keep old saved scalar defaults."""
+    favorites = current_favorites if isinstance(current_favorites, dict) else {}
+    names = current_favorite_names if isinstance(current_favorite_names, dict) else {}
     schema_dict: dict[Any, Any] = {}
 
     for league in selected_leagues:
         choices = list((available_options or {}).get(league, TEAM_OPTIONS.get(league, [])))
-        current_favorite = canonical_favorite_team(league, favorites.get(league)) or ""
-        if (
-            league == "mls"
-            and current_favorite
-            and all(str(team.get("value") or "").upper() != current_favorite for team in choices)
-        ):
-            # A previously selected live-ESPN team may be absent when offline.
-            # Preserve it in the form instead of silently clearing the favorite.
-            choices.append({
-                "value": current_favorite,
-                "label": str(favorite_names.get("mls") or current_favorite),
-            })
-        known_values = {
-            str(team.get("value", "")).strip().upper()
-            for team in choices
-            if team.get("value")
+        selected = normalize_favorites(league, favorites.get(league))
+        saved_names = favorite_names({
+            CONF_FAVORITE_TEAMS: favorites,
+            CONF_FAVORITE_TEAM_NAMES: names,
+        }, league)
+        known = {
+            str(team.get("value") or "").upper()
+            for team in choices if team.get("value")
         }
-        dropdown_default = current_favorite if current_favorite in known_values else ""
-
+        # Keep existing saved teams even if a live catalog is unavailable.
+        # Custom CFB entries remain editable in the separate text field.
+        for code in selected:
+            if code not in known and league != "cfb":
+                choices.append({"value": code, "label": saved_names.get(code, code)})
+                known.add(code)
+        default = [code for code in selected if code in known]
         schema_dict[
-            vol.Optional(
-                _favorite_field(league),
-                default=dropdown_default,
-            )
+            vol.Optional(_favorite_field(league), default=default)
         ] = selector.SelectSelector(
             selector.SelectSelectorConfig(
-                options=_team_options(league, choices),
-                multiple=False,
+                options=_team_options(league, choices, multiple=True),
+                multiple=True,
                 mode=selector.SelectSelectorMode.DROPDOWN,
                 translation_key=f"favorite_team_{league}",
             )
         )
 
         if league == "cfb":
-            is_custom = bool(current_favorite and current_favorite not in known_values)
+            custom = [code for code in selected if code not in known]
             schema_dict[
-                vol.Optional(
-                    _custom_favorite_field(league),
-                    default=current_favorite if is_custom else "",
-                )
+                vol.Optional(_custom_favorite_field(league), default=", ".join(custom))
             ] = str
             schema_dict[
                 vol.Optional(
                     _custom_favorite_name_field(league),
-                    default=str(favorite_names.get(league, "") or "") if is_custom else "",
+                    default=saved_names.get(custom[0], "") if custom else "",
                 )
             ] = str
 
@@ -314,57 +306,53 @@ def _favorites_schema(
 def _submitted_favorites(
     selected_leagues: list[str],
     user_input: dict[str, Any],
-) -> dict[str, str]:
-    """Return selected non-empty favorite teams."""
-    favorite_teams: dict[str, str] = {}
-
+) -> dict[str, list[str]]:
+    """Store distinct selected teams in priority order, by league."""
+    favorites: dict[str, list[str]] = {}
     for league in selected_leagues:
-        value = user_input.get(_favorite_field(league), "")
-        if league == "cfb" and not value:
-            custom_value = str(
-                user_input.get(_custom_favorite_field(league), "") or ""
-            ).strip().upper()
-            if custom_value:
-                value = custom_value
-
-        if value:
-            favorite_teams[league] = canonical_favorite_team(league, str(value)) or ""
-
-    return favorite_teams
+        selected = normalize_favorites(league, user_input.get(_favorite_field(league), []))
+        if league == "cfb":
+            # One or more custom CFB abbreviations can be entered as CSV.
+            raw = str(user_input.get(_custom_favorite_field(league), "") or "")
+            selected = normalize_favorites(
+                league, [*selected, *(code.strip() for code in raw.split(","))]
+            )
+        if selected:
+            favorites[league] = selected
+    return favorites
 
 
 def _submitted_favorite_names(
     selected_leagues: list[str],
     user_input: dict[str, Any],
-    favorite_teams: dict[str, str],
+    favorite_teams: dict[str, list[str]],
     available_options: dict[str, list[dict[str, str]]] | None = None,
-) -> dict[str, str]:
-    """Return custom display names for custom favorite teams."""
-    favorite_names: dict[str, str] = {}
-
+) -> dict[str, dict[str, str]]:
+    """Save per-code labels for discovered MLS clubs and custom CFB teams."""
+    names: dict[str, dict[str, str]] = {}
     for league in selected_leagues:
-        if league == "mls" and league in favorite_teams:
-            # Dynamically discovered teams may not have a static display name.
-            code = favorite_teams[league]
-            for team in (available_options or {}).get("mls", TEAM_OPTIONS["mls"]):
-                if team["value"] == code:
-                    favorite_names["mls"] = team["label"]
-                    break
+        codes = favorite_teams.get(league, [])
+        if not codes:
             continue
-        if league != "cfb" or league not in favorite_teams:
-            continue
-
-        custom_team = str(
-            user_input.get(_custom_favorite_field(league), "") or ""
-        ).strip().upper()
-        custom_name = str(
-            user_input.get(_custom_favorite_name_field(league), "") or ""
-        ).strip()
-
-        if custom_team and favorite_teams.get(league) == custom_team and custom_name:
-            favorite_names[league] = custom_name
-
-    return favorite_names
+        available = (available_options or {}).get(league, TEAM_OPTIONS.get(league, []))
+        name_map = {
+            str(team.get("value") or "").upper(): str(team.get("label") or "").strip()
+            for team in available if team.get("value") and team.get("label")
+        }
+        if league == "cfb":
+            raw = str(user_input.get(_custom_favorite_field(league), "") or "")
+            custom = normalize_favorites(league, [
+                code.strip() for code in raw.split(",")
+            ])
+            display_name = str(
+                user_input.get(_custom_favorite_name_field(league), "") or ""
+            ).strip()
+            if custom and display_name:
+                name_map[custom[0]] = display_name
+        stored = {code: name_map[code] for code in codes if code in name_map}
+        if stored:
+            names[league] = stored
+    return names
 
 
 class SportsTickerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):

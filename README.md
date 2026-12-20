@@ -218,6 +218,12 @@ These sensors automatically follow the favorite team selected in Sports Ticker s
 
 **ESPN soccer team identifiers:** Sports Ticker now uses ESPN's `MAN` abbreviation / team ID `360` for Manchester United and `MNC` / `382` for Manchester City in the Premier League and Champions League. Older saved favorite codes (`MUN` and `MCI`) continue working without reconfiguration. Other mismatched soccer picker codes can be matched by an exact, unique full team name from ESPN's team catalog, and subsequent schedule lookups use the resolved numeric ID. Soccer recent-form and upcoming-game matching uses ESPN's resolved abbreviation so fixtures and results are not accidentally dropped.
 
+### MLS favorites — complete ESPN roster
+
+When choosing **MLS** in the Sports Ticker integration's Favorite Teams step, Home Assistant now loads the current MLS club list from ESPN's teams catalog (including **New England Revolution**). The prior built-in choices remain available if ESPN cannot be reached, so the picker still works offline.
+
+Favorites are keyed by league, so selecting `NE` for **New England Revolution** does not change an NFL favorite of `NE` for **New England Patriots**. MLS's Revolution uses ESPN team ID `189` for schedule requests (`/sports/soccer/usa.1/teams/189/schedule`). For other MLS clubs, the integration resolves the selected abbreviation through ESPN's team catalog. After choosing a favorite, reload the integration and inspect the corresponding `*_next_game` entity.
+
 ### NFL standings and playoff picture
 
 When NFL is enabled:

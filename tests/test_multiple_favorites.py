@@ -135,6 +135,38 @@ class MultipleFavoritesTests(unittest.TestCase):
         self.assertEqual(submitted["epl"], ["MAN", "MNC"])
         self.assertEqual(submitted["mls"], ["NE", "MIA"])
 
+    def test_primary_and_team_specific_coordinators_read_correct_codes(self):
+        tree = ast.parse((ROOT / "next_game.py").read_text())
+        klass = next(n for n in tree.body if isinstance(n, ast.ClassDef)
+                     and n.name == "FavoriteTeamScheduleCoordinator")
+        getter = next(n for n in klass.body if isinstance(n, ast.FunctionDef)
+                      and n.name == "favorite_team")
+        reduced = ast.ClassDef(name="FavoriteTeamScheduleCoordinator",
+                               bases=[], keywords=[], body=[getter],
+                               decorator_list=[])
+        module = ast.Module(body=[ast.ImportFrom(module="__future__",
+            names=[ast.alias(name="annotations")], level=0), reduced],
+            type_ignores=[])
+        ast.fix_missing_locations(module)
+        scope = {
+            "favorite_codes": favorite["favorite_codes"],
+            "canonical_favorite_team": identity.canonical_favorite_team,
+        }
+        exec(compile(module, "<favorite-coordinator>", "exec"), scope)
+        cls = scope["FavoriteTeamScheduleCoordinator"]
+        primary = cls()
+        primary.league = "nhl"
+        primary.team_code = None
+        primary.entry = SimpleNamespace(
+            data={"favorite_teams": {"nhl": ["BOS", "DET"]}}, options={}
+        )
+        second = cls()
+        second.league = "nhl"
+        second.team_code = "DET"
+        second.entry = primary.entry
+        self.assertEqual(primary.favorite_team, "BOS")
+        self.assertEqual(second.favorite_team, "DET")
+
     def test_each_favorite_next_game_sensor_has_stable_unique_id(self):
         tree = ast.parse((ROOT / "next_game.py").read_text())
         original = next(n for n in tree.body if isinstance(n, ast.ClassDef)

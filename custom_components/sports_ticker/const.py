@@ -250,6 +250,7 @@ TEAM_OPTIONS = {
     ],
 
     "mls": [
+        {"value": "NE", "label": "New England Revolution"},
         {"value": "ATL", "label": "Atlanta United FC"},
         {"value": "CLT", "label": "Charlotte FC"},
         {"value": "MIA", "label": "Inter Miami CF"},

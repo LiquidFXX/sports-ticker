@@ -6,6 +6,7 @@ favorites.py and config_flow.py in lightweight namespaces.
 from __future__ import annotations
 
 import ast
+import asyncio
 import importlib.util
 from copy import deepcopy
 from pathlib import Path
@@ -133,6 +134,61 @@ class MultipleFavoritesTests(unittest.TestCase):
         self.assertEqual(submitted["cfb"], ["ALA", "CLEM", "SC", "UGA"])
         self.assertEqual(submitted["epl"], ["MAN", "MNC"])
         self.assertEqual(submitted["mls"], ["NE", "MIA"])
+
+    def test_each_favorite_next_game_sensor_has_stable_unique_id(self):
+        tree = ast.parse((ROOT / "next_game.py").read_text())
+        original = next(n for n in tree.body if isinstance(n, ast.ClassDef)
+                        and n.name == "ESPNFavoriteTeamNextGame")
+        init = next(n for n in original.body
+                    if isinstance(n, ast.FunctionDef) and n.name == "__init__")
+        klass = ast.ClassDef(
+            name="ESPNFavoriteTeamNextGame",
+            bases=[ast.Name(id="DummyBase", ctx=ast.Load())],
+            keywords=[], body=[init], decorator_list=[],
+        )
+        module = ast.Module(body=[ast.ImportFrom(module="__future__",
+            names=[ast.alias(name="annotations")], level=0), klass], type_ignores=[])
+        ast.fix_missing_locations(module)
+
+        class DummyBase:
+            def __init__(self, coordinator):
+                self.coordinator = coordinator
+
+        namespace = {
+            "DummyBase": DummyBase,
+            "canonical_favorite_team": identity.canonical_favorite_team,
+        }
+        exec(compile(module, "<next-game-sensor>", "exec"), namespace)
+        Sensor = namespace["ESPNFavoriteTeamNextGame"]
+        coordinator = SimpleNamespace(league="nhl", league_label="NHL")
+        self.assertEqual(Sensor(coordinator)._attr_unique_id, "espn_nhl_next_game")
+        self.assertEqual(
+            Sensor(coordinator, team_code="bos")._attr_unique_id,
+            "espn_nhl_next_game_bos",
+        )
+        self.assertEqual(
+            Sensor(coordinator, team_code="DET")._attr_unique_id,
+            "espn_nhl_next_game_det",
+        )
+
+    def test_picker_requests_selected_espn_leagues_concurrently(self):
+        calls = []
+        async def fetch(hass, league):
+            calls.append(league)
+            return [{"value": league.upper(), "label": league.upper()}]
+
+        namespace = functions_from("config_flow.py", {
+            "_async_picker_options",
+        }, {
+            "asyncio": asyncio,
+            "TEAM_LEAGUES": {"nhl": {}, "mls": {}, "nfl": {}},
+            "_async_league_team_choices": fetch,
+        })
+        chosen = asyncio.run(namespace["_async_picker_options"](
+            object(), ["nhl", "mls", "pga", "nfl"]
+        ))
+        self.assertEqual(set(chosen), {"nhl", "mls", "nfl"})
+        self.assertEqual(set(calls), {"nhl", "mls", "nfl"})
 
     def test_favorite_name_mapping_handles_old_and_new_storage(self):
         old = {"favorite_teams": {"cfb": "SC"}, "favorite_team_names": {"cfb": "South Carolina"}}

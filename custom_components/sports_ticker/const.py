@@ -267,8 +267,8 @@ TEAM_OPTIONS = {
     ],
 
     "epl": [
-        {"value": "MUN", "label": "Manchester United"},
-        {"value": "MCI", "label": "Manchester City"},
+        {"value": "MAN", "label": "Manchester United"},
+        {"value": "MNC", "label": "Manchester City"},
         {"value": "LIV", "label": "Liverpool"},
         {"value": "ARS", "label": "Arsenal"},
         {"value": "CHE", "label": "Chelsea"},
@@ -317,8 +317,8 @@ TEAM_OPTIONS = {
     ],
 
     "ucl": [
-        {"value": "MUN", "label": "Manchester United"},
-        {"value": "MCI", "label": "Manchester City"},
+        {"value": "MAN", "label": "Manchester United"},
+        {"value": "MNC", "label": "Manchester City"},
         {"value": "LIV", "label": "Liverpool"},
         {"value": "ARS", "label": "Arsenal"},
         {"value": "CHE", "label": "Chelsea"},

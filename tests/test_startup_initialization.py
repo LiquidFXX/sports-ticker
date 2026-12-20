@@ -85,6 +85,7 @@ class StartupSetupTests(unittest.TestCase):
             "GENERIC_STANDINGS_LEAGUES": set(),
             "POSTSEASON_LEAGUES": set(),
             "FavoriteTeamScheduleCoordinator": FakeCoordinator,
+            "favorite_codes": lambda settings, league: [],
             "NFLStandingsCoordinator": FakeCoordinator,
             "NFLFantasyCoordinator": FakeCoordinator,
             "MLBStandingsCoordinator": FakeCoordinator,
@@ -92,9 +93,10 @@ class StartupSetupTests(unittest.TestCase):
         }
         exec(compile(module, "<startup-helper>", "exec"), namespace)
         scoreboard = Mock(leagues=["nfl", "cfb"])
+        entry = Mock(data={}, options={})
         result = asyncio.run(
             namespace["_async_prepare_auxiliary_coordinators"](
-                object(), object(), scoreboard
+                object(), entry, scoreboard
             )
         )
         self.assertEqual(

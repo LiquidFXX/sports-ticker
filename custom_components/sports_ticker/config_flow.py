@@ -7,6 +7,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.helpers import selector
 
+from .favorite_team_codes import canonical_favorite_team
 from .const import (
     CONF_FAVORITE_TEAM_NAMES,
     CONF_FAVORITE_TEAMS,
@@ -230,7 +231,7 @@ def _favorites_schema(
     schema_dict: dict[Any, Any] = {}
 
     for league in selected_leagues:
-        current_favorite = str(favorites.get(league, "") or "").strip().upper()
+        current_favorite = canonical_favorite_team(league, favorites.get(league)) or ""
         known_values = {
             str(team.get("value", "")).strip().upper()
             for team in TEAM_OPTIONS.get(league, [])
@@ -287,7 +288,7 @@ def _submitted_favorites(
                 value = custom_value
 
         if value:
-            favorite_teams[league] = str(value).strip().upper()
+            favorite_teams[league] = canonical_favorite_team(league, str(value)) or ""
 
     return favorite_teams
 

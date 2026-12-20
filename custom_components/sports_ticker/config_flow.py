@@ -1,13 +1,20 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
+
+import aiohttp
+import async_timeout
 
 import voluptuous as vol
 
 from homeassistant import config_entries
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers import selector
 
 from .favorite_team_codes import canonical_favorite_team
+from .league_data import site_resource_url
+from .mls_favorites import espn_mls_teams, merge_mls_options
 from .const import (
     CONF_FAVORITE_TEAM_NAMES,
     CONF_FAVORITE_TEAMS,
@@ -29,6 +36,8 @@ from .const import (
     TICKER_THEME_LIGHT,
 )
 
+_LOGGER = logging.getLogger(__name__)
+
 DEFAULT_LEAGUES = ["mlb", "nfl"]
 TICKER_SPEED_MIN = 4
 TICKER_SPEED_MAX = 60
@@ -45,7 +54,25 @@ def _league_options() -> list[selector.SelectOptionDict]:
     ]
 
 
-def _team_options(league: str) -> list[selector.SelectOptionDict]:
+async def _async_mls_team_choices(hass: Any) -> list[dict[str, str]]:
+    """Load current MLS teams while keeping an offline-compatible picker."""
+    fallback = TEAM_OPTIONS["mls"]
+    url = site_resource_url("mls", "teams?limit=1000")
+    try:
+        async with async_timeout.timeout(8):
+            async with async_get_clientsession(hass).get(url) as response:
+                if response.status != 200:
+                    return merge_mls_options(fallback, [])
+                payload = await response.json()
+        return merge_mls_options(fallback, espn_mls_teams(payload))
+    except (aiohttp.ClientError, TimeoutError, ValueError, TypeError) as err:
+        _LOGGER.debug("MLS favorite-team catalog unavailable: %s", err)
+        return merge_mls_options(fallback, [])
+
+
+def _team_options(
+    league: str, choices: list[dict[str, str]] | None = None
+) -> list[selector.SelectOptionDict]:
     """Return favorite team options for a league."""
     options: list[selector.SelectOptionDict] = [
         {
@@ -54,7 +81,7 @@ def _team_options(league: str) -> list[selector.SelectOptionDict]:
         }
     ]
 
-    for team in TEAM_OPTIONS.get(league, []):
+    for team in (choices if choices is not None else TEAM_OPTIONS.get(league, [])):
         options.append(
             {
                 "value": team["value"],
@@ -224,6 +251,7 @@ def _favorites_schema(
     selected_leagues: list[str],
     current_favorites: dict[str, str] | None = None,
     current_favorite_names: dict[str, str] | None = None,
+    available_options: dict[str, list[dict[str, str]]] | None = None,
 ) -> vol.Schema:
     """Build the favorite-team schema for selected leagues."""
     favorites = current_favorites or {}
@@ -231,10 +259,11 @@ def _favorites_schema(
     schema_dict: dict[Any, Any] = {}
 
     for league in selected_leagues:
+        choices = (available_options or {}).get(league, TEAM_OPTIONS.get(league, []))
         current_favorite = canonical_favorite_team(league, favorites.get(league)) or ""
         known_values = {
             str(team.get("value", "")).strip().upper()
-            for team in TEAM_OPTIONS.get(league, [])
+            for team in choices
             if team.get("value")
         }
         dropdown_default = current_favorite if current_favorite in known_values else ""
@@ -246,7 +275,7 @@ def _favorites_schema(
             )
         ] = selector.SelectSelector(
             selector.SelectSelectorConfig(
-                options=_team_options(league),
+                options=_team_options(league, choices),
                 multiple=False,
                 mode=selector.SelectSelectorMode.DROPDOWN,
                 translation_key=f"favorite_team_{league}",
@@ -297,11 +326,20 @@ def _submitted_favorite_names(
     selected_leagues: list[str],
     user_input: dict[str, Any],
     favorite_teams: dict[str, str],
+    available_options: dict[str, list[dict[str, str]]] | None = None,
 ) -> dict[str, str]:
     """Return custom display names for custom favorite teams."""
     favorite_names: dict[str, str] = {}
 
     for league in selected_leagues:
+        if league == "mls" and league in favorite_teams:
+            # Dynamically discovered teams may not have a static display name.
+            code = favorite_teams[league]
+            for team in (available_options or {}).get("mls", TEAM_OPTIONS["mls"]):
+                if team["value"] == code:
+                    favorite_names["mls"] = team["label"]
+                    break
+            continue
         if league != "cfb" or league not in favorite_teams:
             continue
 
@@ -327,6 +365,7 @@ class SportsTickerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Initialize the flow."""
         self._selected_leagues: list[str] = []
         self._basic_config: dict[str, Any] = {}
+        self._picker_options: dict[str, list[dict[str, str]]] = {}
 
     async def async_step_user(
         self,
@@ -359,6 +398,8 @@ class SportsTickerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         user_input: dict[str, Any] | None = None,
     ) -> config_entries.ConfigFlowResult:
         """Step 2: choose favorite teams."""
+        if user_input is None and "mls" in self._selected_leagues:
+            self._picker_options["mls"] = await _async_mls_team_choices(self.hass)
         if user_input is not None:
             favorite_teams = _submitted_favorites(
                 self._selected_leagues,
@@ -371,6 +412,7 @@ class SportsTickerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     self._selected_leagues,
                     user_input,
                     favorite_teams,
+                    self._picker_options,
                 ),
             }
 
@@ -381,7 +423,9 @@ class SportsTickerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="favorites",
-            data_schema=_favorites_schema(self._selected_leagues),
+            data_schema=_favorites_schema(
+                self._selected_leagues, available_options=self._picker_options
+            ),
             description_placeholders={
                 "step_title": "Favorite Teams",
             },
@@ -403,6 +447,7 @@ class SportsTickerOptionsFlow(config_entries.OptionsFlow):
         self._config_entry = config_entry
         self._selected_leagues: list[str] = []
         self._basic_config: dict[str, Any] = {}
+        self._picker_options: dict[str, list[dict[str, str]]] = {}
 
     async def async_step_init(
         self,
@@ -438,6 +483,8 @@ class SportsTickerOptionsFlow(config_entries.OptionsFlow):
         user_input: dict[str, Any] | None = None,
     ) -> config_entries.ConfigFlowResult:
         """Options step 2: choose favorite teams."""
+        if user_input is None and "mls" in self._selected_leagues:
+            self._picker_options["mls"] = await _async_mls_team_choices(self.hass)
         current = {
             **self._config_entry.data,
             **self._config_entry.options,
@@ -464,6 +511,7 @@ class SportsTickerOptionsFlow(config_entries.OptionsFlow):
                         self._selected_leagues,
                         user_input,
                         favorite_teams,
+                        self._picker_options,
                     ),
                 },
             )
@@ -474,6 +522,7 @@ class SportsTickerOptionsFlow(config_entries.OptionsFlow):
                 self._selected_leagues,
                 current_favorites,
                 current_favorite_names,
+                self._picker_options,
             ),
             description_placeholders={
                 "step_title": "Favorite Teams",

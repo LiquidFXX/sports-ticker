@@ -72,6 +72,29 @@ def coordinator_class():
         "site_resource_url": league_data.site_resource_url,
         "TEAM_OPTIONS": const.TEAM_OPTIONS,
         "CONF_FAVORITE_TEAMS": const.CONF_FAVORITE_TEAMS,
+        "favorite_codes": lambda opts, league: [
+            identity.canonical_favorite_team(league, x)
+            for x in (
+                opts.get("favorite_teams", {}).get(league)
+                if isinstance(opts.get("favorite_teams", {}).get(league), list)
+                else [opts.get("favorite_teams", {}).get(league)]
+            ) if x
+        ],
+        "favorite_names": lambda opts, league: {
+            **{
+                str(t["value"]): str(t["label"])
+                for t in const.TEAM_OPTIONS.get(league, [])
+            },
+            **(
+                opts.get("favorite_team_names", {}).get(league, {})
+                if isinstance(opts.get("favorite_team_names", {}).get(league), dict)
+                else {identity.canonical_favorite_team(
+                    league, (opts.get("favorite_teams", {}).get(league) or "")
+                ): opts.get("favorite_team_names", {}).get(league)}
+                if opts.get("favorite_team_names", {}).get(league)
+                else {}
+            ),
+        },
         "CONF_FAVORITE_TEAM_NAMES": const.CONF_FAVORITE_TEAM_NAMES,
         "normalize_recent_games": schedule.normalize_recent_games,
         "normalize_upcoming_games": schedule.normalize_upcoming_games,
@@ -125,6 +148,7 @@ def coordinator(league, favorite, response, favorite_name=None):
     if favorite_name:
         entry_data["favorite_team_names"] = {league: favorite_name}
     obj.entry = SimpleNamespace(data=entry_data, options={})
+    obj.team_code = None
     obj._last_good_data = None
     obj._resolved_team_ids = {}
     obj._resolved_team_codes = {}

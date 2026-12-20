@@ -214,7 +214,9 @@ sensor.espn_nfl_next_game
 sensor.espn_cfb_next_game
 ```
 
-These sensors automatically follow the favorite team selected in Sports Ticker settings.
+These sensors automatically follow the favorite team selected in Sports Ticker settings. Soccer leagues also expose their own next-game sensors when enabled (for example, the Premier League uses `sensor.espn_premier_league_next_game`, depending on the entity ID Home Assistant assigns).
+
+**ESPN soccer team identifiers:** Sports Ticker now uses ESPN's `MAN` abbreviation / team ID `360` for Manchester United and `MNC` / `382` for Manchester City in the Premier League and Champions League. Older saved favorite codes (`MUN` and `MCI`) continue working without reconfiguration. Other mismatched soccer picker codes can be matched by an exact, unique full team name from ESPN's team catalog, and subsequent schedule lookups use the resolved numeric ID. Soccer recent-form and upcoming-game matching uses ESPN's resolved abbreviation so fixtures and results are not accidentally dropped.
 
 ### NFL standings and playoff picture
 

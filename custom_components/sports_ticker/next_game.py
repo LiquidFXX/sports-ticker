@@ -124,6 +124,14 @@ class FavoriteTeamScheduleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "",
         )
         if not desired_name:
+            # Teams discovered from ESPN's live MLS picker are not necessarily
+            # in the static list. Retain their selected display name for
+            # exact-name ID resolution if ESPN changes an abbreviation.
+            opts = {**self.entry.data, **self.entry.options}
+            favorite_names = opts.get(CONF_FAVORITE_TEAM_NAMES, {})
+            if isinstance(favorite_names, dict):
+                desired_name = str(favorite_names.get(self.league) or "").strip()
+        if not desired_name:
             return None
         candidates = [
             team for team in teams

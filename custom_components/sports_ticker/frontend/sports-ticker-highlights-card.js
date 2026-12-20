@@ -1,4 +1,4 @@
-const SPORTS_TICKER_HIGHLIGHTS_VERSION = "0.1.1";
+const SPORTS_TICKER_HIGHLIGHTS_VERSION = "0.1.2";
 
 const HIGHLIGHT_SPORTS = {
   nfl: { label: "NFL", entity: "sensor.espn_nfl_scoreboard_raw" },
@@ -115,13 +115,16 @@ class SportsTickerHighlightsCard extends HTMLElement {
   }
 
   _isFavoriteGame(game, favorite) {
-    if (!favorite) return false;
-    const wanted = String(favorite).trim().toUpperCase();
-    const values = [game.away, game.home].flatMap((competitor) => {
+    const wanted = new Set(
+      (Array.isArray(favorite) ? favorite : favorite ? [favorite] : [])
+        .map((value) => String(value).trim().toUpperCase())
+    );
+    return [game.away, game.home].some((competitor) => {
       const team = competitor?.team || {};
-      return [team.abbreviation, team.shortDisplayName, team.displayName, team.name].filter(Boolean).map((v) => String(v).toUpperCase());
+      return Boolean(competitor?.favorite || team.favorite) ||
+        [team.abbreviation, team.shortDisplayName, team.displayName, team.name]
+          .some((value) => wanted.has(String(value).toUpperCase()));
     });
-    return values.includes(wanted);
   }
 
   _playableGames(events, favorite) {
@@ -146,11 +149,11 @@ class SportsTickerHighlightsCard extends HTMLElement {
 
   _selectGame(games, favorite) {
     if (this._config.favorite_only) {
-      if (!favorite) return { error: "No favorite team is configured for this league." };
+      if (!favorite.length) return { error: "No favorite team is configured for this league." };
       const favoriteGame = games.find((game) => game.favorite);
-      return favoriteGame ? { game: favoriteGame } : { error: `No playable highlights are available for ${favorite}.` };
+      return favoriteGame ? { game: favoriteGame } : { error: `No playable highlights are available for your favorite teams.` };
     }
-    if (this._config.prefer_favorite && favorite) {
+    if (this._config.prefer_favorite && favorite.length) {
       const favoriteGame = games.find((game) => game.favorite);
       if (favoriteGame) return { game: favoriteGame };
     }
@@ -172,7 +175,8 @@ class SportsTickerHighlightsCard extends HTMLElement {
     if (!st) return this._message("GAME HIGHLIGHTS", `Entity not found: ${this._config.entity}`);
     const attrs = st.attributes || {};
     const events = hArr(attrs.events);
-    const favorite = String(attrs.favorite_team || "").trim().toUpperCase();
+    const favorite = hArr(attrs.favorite_teams).length
+      ? attrs.favorite_teams : attrs.favorite_team ? [attrs.favorite_team] : [];
     const games = this._playableGames(events, favorite);
     const selected = this._selectGame(games, favorite);
     if (!selected.game) return this._message("GAME HIGHLIGHTS", selected.error);

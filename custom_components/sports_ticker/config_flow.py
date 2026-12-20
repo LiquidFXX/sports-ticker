@@ -351,8 +351,9 @@ def _submitted_favorite_names(
     user_input: dict[str, Any],
     favorite_teams: dict[str, list[str]],
     available_options: dict[str, list[dict[str, str]]] | None = None,
+    previous_names: dict[str, Any] | None = None,
 ) -> dict[str, dict[str, str]]:
-    """Save per-code labels for discovered MLS clubs and custom CFB teams."""
+    """Save per-code labels for all selected teams, including offline ones."""
     names: dict[str, dict[str, str]] = {}
     for league in selected_leagues:
         codes = favorite_teams.get(league, [])
@@ -363,6 +364,15 @@ def _submitted_favorite_names(
             str(team.get("value") or "").upper(): str(team.get("label") or "").strip()
             for team in available if team.get("value") and team.get("label")
         }
+        # The live catalog can be unavailable at save time. Do not discard
+        # display names for previously selected ESPN-discovered clubs.
+        previously_saved = (previous_names or {}).get(league)
+        if isinstance(previously_saved, dict):
+            for code, label in previously_saved.items():
+                if isinstance(label, str) and label.strip():
+                    name_map.setdefault(str(code).upper(), label.strip())
+        elif isinstance(previously_saved, str) and previously_saved.strip() and codes:
+            name_map.setdefault(codes[0], previously_saved.strip())
         if league == "cfb":
             raw = str(user_input.get(_custom_favorite_field(league), "") or "")
             custom = normalize_favorites(league, [
@@ -539,6 +549,7 @@ class SportsTickerOptionsFlow(config_entries.OptionsFlow):
                         user_input,
                         favorite_teams,
                         self._picker_options,
+                        current_favorite_names,
                     ),
                 },
             )

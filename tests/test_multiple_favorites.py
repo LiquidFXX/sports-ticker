@@ -57,7 +57,7 @@ favorite = functions_from("favorites.py", {
 class FakeVol:
     @staticmethod
     def Optional(key, default=None):
-        return (key, default)
+        return (key, tuple(default) if isinstance(default, list) else default)
 
     @staticmethod
     def Schema(schema):
@@ -112,8 +112,8 @@ class MultipleFavoritesTests(unittest.TestCase):
             {"nhl": "BOS", "epl": ["MUN", "MCI"]},
         )
         rows = {key: (default, value) for (key, default), value in schema.items()}
-        self.assertEqual(rows["favorite_team_nhl"][0], ["BOS"])
-        self.assertEqual(rows["favorite_team_epl"][0], ["MAN", "MNC"])
+        self.assertEqual(rows["favorite_team_nhl"][0], ("BOS",))
+        self.assertEqual(rows["favorite_team_epl"][0], ("MAN", "MNC"))
         self.assertTrue(rows["favorite_team_nhl"][1]["multiple"])
         self.assertNotIn("", [
             item["value"] for item in rows["favorite_team_epl"][1]["options"]

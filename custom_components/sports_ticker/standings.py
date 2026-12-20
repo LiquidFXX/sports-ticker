@@ -16,7 +16,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_FAVORITE_TEAMS, CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL, DOMAIN
-from .favorite_team_codes import canonical_favorite_team
+from .favorites import favorite_codes, mark_favorite_standings
 from .league_data import league_profile, standings_url
 from .standings_parser import normalize_league_standings
 
@@ -48,13 +48,14 @@ class LeagueStandingsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         super().__init__(hass, _LOGGER, name=f"{DOMAIN}_{self.league}_standings", update_interval=timedelta(seconds=max(STANDINGS_MIN_POLL_SECONDS, poll_interval)))
 
     @property
-    def favorite_team(self) -> str | None:
+    def favorite_teams(self) -> list[str]:
         opts = {**self.entry.data, **self.entry.options}
-        favorites = opts.get(CONF_FAVORITE_TEAMS, {})
-        if not isinstance(favorites, dict):
-            return None
-        favorite = favorites.get(self.league)
-        return canonical_favorite_team(self.league, favorite)
+        return favorite_codes(opts, self.league)
+
+    @property
+    def favorite_team(self) -> str | None:
+        favorites = self.favorite_teams
+        return favorites[0] if favorites else None
 
     async def async_load_cached_data(self) -> None:
         stored = await self._store.async_load()
@@ -68,6 +69,7 @@ class LeagueStandingsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             payload = await self._fetch_json()
             normalized = normalize_league_standings(payload, league=self.league, profile=str(self.profile.get("standings_profile") or "soccer"), favorite_team=self.favorite_team, updated_at=now)
+            self._apply_current_favorite(normalized)
             normalized["_sports_ticker_meta"] = {"stale": False, "source": "espn", "league": self.league, "data_type": "standings", "endpoint": self.url, "last_successful_update": now, "last_attempted_update": now, "last_error": None}
             self._last_good_data = normalized
             await self._store.async_save(normalized)
@@ -94,22 +96,10 @@ class LeagueStandingsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return payload
 
     def _apply_current_favorite(self, data: dict[str, Any]) -> None:
-        favorite = self.favorite_team
-        data["favorite_team"] = favorite
-        collections: list[Any] = [data.get("teams"), data.get("table")]
-        for key in ("groups", "conferences", "leagues"):
-            groups = data.get(key)
-            if isinstance(groups, dict):
-                collections.extend(groups.values())
-        for rows in collections:
-            if not isinstance(rows, list):
-                continue
-            for row in rows:
-                if isinstance(row, dict):
-                    row["favorite"] = bool(favorite and str(row.get("abbreviation") or "").upper() == favorite)
+        mark_favorite_standings(data, self.favorite_teams)
 
     def _empty_data(self, now: str, error: str) -> dict[str, Any]:
-        return {"league": self.league, "data_type": "standings", "profile": self.profile.get("standings_profile"), "season": None, "season_type": None, "season_type_name": None, "favorite_team": self.favorite_team, "updated_at": None, "groups": {}, "conferences": {}, "leagues": {}, "divisions": {}, "table": [], "teams": [], "playoff": {}, "normalization": {}, "_sports_ticker_meta": {"stale": True, "source": "cache", "league": self.league, "data_type": "standings", "endpoint": self.url, "last_successful_update": None, "last_attempted_update": now, "last_error": error}}
+        return {"league": self.league, "data_type": "standings", "profile": self.profile.get("standings_profile"), "season": None, "season_type": None, "season_type_name": None, "favorite_team": self.favorite_team, "favorite_teams": self.favorite_teams, "updated_at": None, "groups": {}, "conferences": {}, "leagues": {}, "divisions": {}, "table": [], "teams": [], "playoff": {}, "normalization": {}, "_sports_ticker_meta": {"stale": True, "source": "cache", "league": self.league, "data_type": "standings", "endpoint": self.url, "last_successful_update": None, "last_attempted_update": now, "last_error": error}}
 
 
 class ESPNLeagueStandingsRaw(CoordinatorEntity[LeagueStandingsCoordinator], SensorEntity):
@@ -143,4 +133,4 @@ class ESPNLeagueStandingsRaw(CoordinatorEntity[LeagueStandingsCoordinator], Sens
         meta = data.get("_sports_ticker_meta", {})
         if not isinstance(meta, dict):
             meta = {}
-        return {"league": self.league, "league_name": self.league_label, "data_type": "standings", "profile": data.get("profile"), "season": data.get("season"), "season_type": data.get("season_type"), "season_type_name": data.get("season_type_name"), "favorite_team": data.get("favorite_team"), "updated_at": data.get("updated_at"), "groups": data.get("groups", {}), "conferences": data.get("conferences", {}), "leagues": data.get("leagues", {}), "divisions": data.get("divisions", {}), "table": data.get("table", []), "teams": data.get("teams", []), "playoff": data.get("playoff", {}), "normalization": data.get("normalization", {}), "stale": bool(meta.get("stale", False)), "source": meta.get("source"), "endpoint": meta.get("endpoint"), "last_successful_update": meta.get("last_successful_update"), "last_attempted_update": meta.get("last_attempted_update"), "last_error": meta.get("last_error")}
+        return {"league": self.league, "league_name": self.league_label, "data_type": "standings", "profile": data.get("profile"), "season": data.get("season"), "season_type": data.get("season_type"), "season_type_name": data.get("season_type_name"), "favorite_team": data.get("favorite_team"), "favorite_teams": data.get("favorite_teams", []), "updated_at": data.get("updated_at"), "groups": data.get("groups", {}), "conferences": data.get("conferences", {}), "leagues": data.get("leagues", {}), "divisions": data.get("divisions", {}), "table": data.get("table", []), "teams": data.get("teams", []), "playoff": data.get("playoff", {}), "normalization": data.get("normalization", {}), "stale": bool(meta.get("stale", False)), "source": meta.get("source"), "endpoint": meta.get("endpoint"), "last_successful_update": meta.get("last_successful_update"), "last_attempted_update": meta.get("last_attempted_update"), "last_error": meta.get("last_error")}

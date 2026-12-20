@@ -16,6 +16,7 @@ from homeassistant.helpers.typing import ConfigType
 from .const import DOMAIN, PLATFORMS
 from .league_data import GENERIC_STANDINGS_LEAGUES, POSTSEASON_LEAGUES, TEAM_LEAGUES
 from .next_game import FavoriteTeamScheduleCoordinator
+from .favorites import favorite_codes
 from .nfl_standings import NFLStandingsCoordinator
 from .nfl_fantasy import NFLFantasyCoordinator
 from .mlb_standings import MLBStandingsCoordinator
@@ -121,9 +122,17 @@ async def _async_prepare_auxiliary_coordinators(
     coordinators: dict[str, object] = {}
     for league in scoreboard.leagues:
         if league in TEAM_LEAGUES:
+            # Keep the existing first-favorite coordinator and add one
+            # independent coordinator for each selected team. Entity IDs use
+            # league + code to remain stable when selection order changes.
             coordinators[f"next_game:{league}"] = FavoriteTeamScheduleCoordinator(
                 hass, entry, league
             )
+            opts = {**entry.data, **entry.options}
+            for code in favorite_codes(opts, league):
+                coordinators[f"next_game:{league}:{code}"] = FavoriteTeamScheduleCoordinator(
+                    hass, entry, league, team_code=code
+                )
         if league in GENERIC_STANDINGS_LEAGUES:
             coordinators[f"standings:{league}"] = LeagueStandingsCoordinator(
                 hass, entry, league

@@ -16,6 +16,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_FAVORITE_TEAMS, CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL, DOMAIN
+from .favorite_team_codes import canonical_favorite_team
 from .league_data import league_profile, standings_url
 from .standings_parser import normalize_league_standings
 
@@ -53,7 +54,7 @@ class LeagueStandingsCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not isinstance(favorites, dict):
             return None
         favorite = favorites.get(self.league)
-        return str(favorite).strip().upper() if favorite else None
+        return canonical_favorite_team(self.league, favorite)
 
     async def async_load_cached_data(self) -> None:
         stored = await self._store.async_load()

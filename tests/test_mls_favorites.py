@@ -116,6 +116,18 @@ class MLSFavoritesTests(unittest.TestCase):
         namespace = {
             "TEAM_OPTIONS": constants.TEAM_OPTIONS,
             "canonical_favorite_team": codes.canonical_favorite_team,
+            "normalize_favorites": lambda league, value: [
+                codes.canonical_favorite_team(league, v)
+                for v in (value if isinstance(value, list) else [value])
+                if isinstance(v, str) and v
+            ],
+            "favorite_names": lambda opts, league: {
+                str(k): str(v) for k, v in
+                (opts.get("favorite_team_names", {}).get(league, {}) or {}).items()
+            } if isinstance(opts.get("favorite_team_names", {}).get(league), dict)
+            else {"NEW": str(opts.get("favorite_team_names", {}).get(league, ""))},
+            "CONF_FAVORITE_TEAMS": constants.CONF_FAVORITE_TEAMS,
+            "CONF_FAVORITE_TEAM_NAMES": constants.CONF_FAVORITE_TEAM_NAMES,
             "vol": FakeVol,
             "selector": selector,
             "_favorite_field": lambda league: f"favorite_team_{league}",
@@ -129,7 +141,7 @@ class MLSFavoritesTests(unittest.TestCase):
         )
         ((key, default), config), = form.items()
         self.assertEqual(key, "favorite_team_mls")
-        self.assertEqual(default, "NEW")
+        self.assertEqual(default, ["NEW"])
         self.assertIn(
             {"value": "NEW", "label": "New ESPN Club"},
             config["options"],

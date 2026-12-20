@@ -14,6 +14,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import CONF_FAVORITE_TEAM_NAMES, CONF_FAVORITE_TEAMS, CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL, TEAM_OPTIONS
 from .favorite_team_codes import canonical_favorite_team, known_soccer_team_id
+from .favorites import favorite_codes, favorite_names
 from .league_data import TEAM_LEAGUES, league_profile, site_resource_url
 from .team_schedule import current_streak, normalize_recent_games, normalize_upcoming_games, recent_form, recent_record
 
@@ -25,9 +26,12 @@ TEAM_SCHEDULE_URL = "https://site.api.espn.com/apis/site/v2/sports/football/{esp
 class FavoriteTeamScheduleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Fetch the selected favorite team's ESPN schedule for any team league."""
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, league: str) -> None:
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, league: str, team_code: str | None = None) -> None:
         self.entry = entry
         self.league = str(league).strip().lower()
+        # None means the legacy primary-team coordinator, which must keep
+        # following the first selected favorite on every options reload.
+        self.team_code = canonical_favorite_team(self.league, team_code)
         self.profile = league_profile(self.league)
         self.league_label = str(self.profile["label"])
         self.session = async_get_clientsession(hass)
@@ -37,13 +41,16 @@ class FavoriteTeamScheduleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         raw_interval = entry.options.get(CONF_POLL_INTERVAL, entry.data.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL))
         try: poll_interval = int(raw_interval)
         except (TypeError, ValueError): poll_interval = DEFAULT_POLL_INTERVAL
-        super().__init__(hass, _LOGGER, name=f"sports_ticker_{self.league}_next_game", update_interval=timedelta(seconds=max(15, min(poll_interval, 600))))
+        identifier = f"{self.league}_{self.team_code.lower()}" if self.team_code else self.league
+        super().__init__(hass, _LOGGER, name=f"sports_ticker_{identifier}_next_game", update_interval=timedelta(seconds=max(15, min(poll_interval, 600))))
 
     @property
     def favorite_team(self) -> str | None:
-        opts = {**self.entry.data, **self.entry.options}; favorites = opts.get(CONF_FAVORITE_TEAMS, {})
-        if not isinstance(favorites, dict): return None
-        return canonical_favorite_team(self.league, favorites.get(self.league))
+        if self.team_code:
+            return self.team_code
+        opts = {**self.entry.data, **self.entry.options}
+        favorites = favorite_codes(opts, self.league)
+        return favorites[0] if favorites else None
 
     async def _async_update_data(self) -> dict[str, Any]:
         favorite = self.favorite_team; now = dt_util.utcnow().isoformat()
@@ -118,19 +125,8 @@ class FavoriteTeamScheduleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # one team, to avoid guessing from ambiguous abbreviations.
         if self.profile.get("sport") != "soccer":
             return None
-        desired_name = next(
-            (str(team.get("label") or "") for team in TEAM_OPTIONS.get(self.league, [])
-             if str(team.get("value") or "").upper() == favorite),
-            "",
-        )
-        if not desired_name:
-            # Teams discovered from ESPN's live MLS picker are not necessarily
-            # in the static list. Retain their selected display name for
-            # exact-name ID resolution if ESPN changes an abbreviation.
-            opts = {**self.entry.data, **self.entry.options}
-            favorite_names = opts.get(CONF_FAVORITE_TEAM_NAMES, {})
-            if isinstance(favorite_names, dict):
-                desired_name = str(favorite_names.get(self.league) or "").strip()
+        opts = {**self.entry.data, **self.entry.options}
+        desired_name = favorite_names(opts, self.league).get(favorite, "")
         if not desired_name:
             return None
         candidates = [
@@ -203,8 +199,19 @@ class ESPNFavoriteTeamNextGame(CoordinatorEntity[FavoriteTeamScheduleCoordinator
     """Next scheduled game and form for a configured favorite team."""
     _attr_icon = "mdi:calendar-clock"
 
-    def __init__(self, coordinator: FavoriteTeamScheduleCoordinator) -> None:
-        super().__init__(coordinator); self.league = coordinator.league; self.league_label = coordinator.league_label; self._attr_unique_id = f"espn_{self.league}_next_game"; self._attr_name = f"ESPN {self.league_label} Next Game"
+    def __init__(
+        self, coordinator: FavoriteTeamScheduleCoordinator, *, team_code: str | None = None
+    ) -> None:
+        super().__init__(coordinator)
+        self.league = coordinator.league
+        self.league_label = coordinator.league_label
+        self.team_code = canonical_favorite_team(self.league, team_code)
+        suffix = f"_{self.team_code.lower()}" if self.team_code else ""
+        self._attr_unique_id = f"espn_{self.league}_next_game{suffix}"
+        self._attr_name = (
+            f"ESPN {self.league_label} Next Game {self.team_code}"
+            if self.team_code else f"ESPN {self.league_label} Next Game"
+        )
 
     @property
     def native_value(self) -> str:
@@ -274,14 +281,8 @@ class ESPNFavoriteTeamNextGame(CoordinatorEntity[FavoriteTeamScheduleCoordinator
         return None
     def _favorite_team_name(self, favorite: str | None) -> str | None:
         if not favorite: return None
-        for team in TEAM_OPTIONS.get(self.league, []):
-            if team.get("value") == favorite: return team.get("label")
         opts = {**self.coordinator.entry.data, **self.coordinator.entry.options}
-        favorite_names = opts.get(CONF_FAVORITE_TEAM_NAMES, {})
-        if isinstance(favorite_names, dict):
-            custom_name = str(favorite_names.get(self.league, "") or "").strip()
-            if custom_name: return custom_name
-        return favorite
+        return favorite_names(opts, self.league).get(favorite, favorite)
 
 
 FootballNextGameCoordinator = FavoriteTeamScheduleCoordinator

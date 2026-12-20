@@ -281,6 +281,10 @@ def _favorites_schema(
 
     for league in selected_leagues:
         choices = list((available_options or {}).get(league, TEAM_OPTIONS.get(league, [])))
+        # PGA and NASCAR are event-based; they have no favorite-team catalog.
+        # Avoid rendering an invalid empty multi-select for either league.
+        if not choices:
+            continue
         selected = normalize_favorites(league, favorites.get(league))
         saved_names = favorite_names({
             CONF_FAVORITE_TEAMS: favorites,

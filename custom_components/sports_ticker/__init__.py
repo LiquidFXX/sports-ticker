@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from pathlib import Path
 
@@ -13,6 +14,14 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, PLATFORMS
+from .league_data import GENERIC_STANDINGS_LEAGUES, POSTSEASON_LEAGUES, TEAM_LEAGUES
+from .next_game import FavoriteTeamScheduleCoordinator
+from .nfl_standings import NFLStandingsCoordinator
+from .nfl_fantasy import NFLFantasyCoordinator
+from .mlb_standings import MLBStandingsCoordinator
+from .standings import LeagueStandingsCoordinator
+from .cfb_rankings import CFBRankingsCoordinator
+from .postseason import PostseasonCoordinator
 from .coordinator import SportsTickerCoordinator
 
 LOGGER = logging.getLogger(__name__)
@@ -99,15 +108,86 @@ async def _async_register_lovelace_resources(hass: HomeAssistant, urls: list[str
         LOGGER.debug("Registered Sports Ticker frontend module fallback: %s", url)
 
 
+async def _async_prepare_auxiliary_coordinators(
+    hass: HomeAssistant, entry: ConfigEntry, scoreboard: SportsTickerCoordinator
+) -> dict[str, object]:
+    """Prepare optional sensors before forwarding any Home Assistant platforms.
+
+    A temporary ESPN failure must not abort registration of every scoreboard.
+    First refresh uses async_refresh rather than async_config_entry_first_refresh:
+    the latter can raise ConfigEntryNotReady from the sensor platform, leaving
+    the parent entry in a misleading loaded state.
+    """
+    coordinators: dict[str, object] = {}
+    for league in scoreboard.leagues:
+        if league in TEAM_LEAGUES:
+            coordinators[f"next_game:{league}"] = FavoriteTeamScheduleCoordinator(
+                hass, entry, league
+            )
+        if league in GENERIC_STANDINGS_LEAGUES:
+            coordinators[f"standings:{league}"] = LeagueStandingsCoordinator(
+                hass, entry, league
+            )
+        if league in POSTSEASON_LEAGUES:
+            coordinators[f"postseason:{league}"] = PostseasonCoordinator(
+                hass, entry, league, scoreboard
+            )
+    if "nfl" in scoreboard.leagues:
+        coordinators["nfl_standings"] = NFLStandingsCoordinator(
+            hass, entry, scoreboard
+        )
+        coordinators["nfl_fantasy"] = NFLFantasyCoordinator(hass, entry)
+    if "mlb" in scoreboard.leagues:
+        coordinators["mlb_standings"] = MLBStandingsCoordinator(hass, entry)
+    if "cfb" in scoreboard.leagues:
+        coordinators["cfb_rankings"] = CFBRankingsCoordinator(hass, entry)
+
+    # Never block the forwarded sensor platform on multiple sequential ESPN
+    # requests. If a transient request fails, preserve cached data if present
+    # and let the coordinator's normal update schedule retry it.
+    async def prepare(name: str, coordinator: object) -> None:
+        try:
+            load_cache = getattr(coordinator, "async_load_cached_data", None)
+            if load_cache is not None:
+                await load_cache()
+            await coordinator.async_refresh()
+        except Exception:
+            LOGGER.warning(
+                "Initial %s refresh unavailable; sensor will retry normally",
+                name,
+                exc_info=True,
+            )
+
+    # Bound concurrency rather than launching one request per league at once.
+    limiter = asyncio.Semaphore(4)
+
+    async def limited_prepare(name: str, coordinator: object) -> None:
+        async with limiter:
+            await prepare(name, coordinator)
+
+    await asyncio.gather(
+        *(limited_prepare(name, coordinator) for name, coordinator in coordinators.items())
+    )
+    return coordinators
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up Sports Ticker from a config entry."""
-    coordinator = SportsTickerCoordinator(hass, entry)
-    await coordinator.async_load_cached_data()
-    await coordinator.async_config_entry_first_refresh()
+    """Set up coordinators before forwarding the sensor platform."""
+    scoreboard = SportsTickerCoordinator(hass, entry)
+    await scoreboard.async_load_cached_data()
+    await scoreboard.async_config_entry_first_refresh()
+    auxiliaries = await _async_prepare_auxiliary_coordinators(hass, entry, scoreboard)
     hass.data.setdefault(DOMAIN, {})
-    hass.data[DOMAIN][entry.entry_id] = coordinator
+    hass.data[DOMAIN][entry.entry_id] = {
+        "scoreboard": scoreboard,
+        "auxiliary": auxiliaries,
+    }
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    try:
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    except Exception:
+        hass.data[DOMAIN].pop(entry.entry_id, None)
+        raise
     return True
 
 
@@ -115,9 +195,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload Sports Ticker."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
-        coordinator: SportsTickerCoordinator | None = hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
-        if coordinator:
-            await coordinator.async_shutdown()
+        runtime = hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
+        if runtime:
+            await runtime["scoreboard"].async_shutdown()
     return unload_ok
 
 

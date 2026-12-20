@@ -350,6 +350,13 @@ Future feature lines are planned around seasonal timing, with additional soccer 
 
 Confirm that its league is enabled under **Sports Ticker → Configure**, then reload or restart Home Assistant after an integration update.
 
+### Sensors stay restored or unavailable after a Home Assistant restart
+
+In older versions, some optional ESPN coordinators were initialized from within the forwarded `sensor` platform. A transient startup failure could raise `ConfigEntryNotReady` there, leaving the parent entry displayed as **Loaded** while all `espn_*` sensors remained restored/unavailable until a manual integration reload. Starting with `v0.20.6-alpha.5`, optional sensor data is prepared in the parent integration before the sensor platform is forwarded. Initial optional ESPN failures no longer prevent sensor registration; the affected coordinator retries on its normal schedule. The primary scoreboard coordinator can still request a proper top-level setup retry if needed.
+
+If this still occurs, please share the Home Assistant startup log lines around `sports_ticker`, your installed version, and which leagues are enabled. A restart-time reload automation is not intended to be necessary.
+
+
 ### A built-in card is missing
 
 Confirm Sports Ticker is updated to `v0.20.5` or newer, restart Home Assistant, and reload the Home Assistant frontend after the integration update.

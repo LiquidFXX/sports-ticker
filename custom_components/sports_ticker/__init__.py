@@ -34,7 +34,7 @@ EDITOR_FILENAME = "sports-ticker-card-editor-v4.js"
 HIGHLIGHTS_FILENAME = "sports-ticker-highlights-card.js"
 # Change this whenever bundled frontend JavaScript changes so browsers and
 # companion-app WebViews cannot reuse a stale module or cached 404 response.
-CARD_VERSION = "0.20.6.3"
+CARD_VERSION = "0.20.6.4"
 CARD_URL = f"{FRONTEND_URL}/{CARD_FILENAME}?v={CARD_VERSION}"
 EDITOR_URL = f"{FRONTEND_URL}/{EDITOR_FILENAME}?v={CARD_VERSION}"
 HIGHLIGHTS_URL = f"{FRONTEND_URL}/{HIGHLIGHTS_FILENAME}?v={CARD_VERSION}"
@@ -50,12 +50,12 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def _async_register_frontend(hass: HomeAssistant) -> None:
-    """Serve and load the bundled Sports Ticker dashboard cards."""
+    """Serve and load the bundled Hush Sports Ticker dashboard cards."""
     card_path = FRONTEND_DIR / CARD_FILENAME
     editor_path = FRONTEND_DIR / EDITOR_FILENAME
     highlights_path = FRONTEND_DIR / HIGHLIGHTS_FILENAME
     if not card_path.exists():
-        LOGGER.warning("Bundled Sports Ticker card was not found at %s; dashboard card will not be available", card_path)
+        LOGGER.warning("Bundled Hush Sports Ticker card was not found at %s; dashboard card will not be available", card_path)
         return
 
     await hass.http.async_register_static_paths([StaticPathConfig(FRONTEND_URL, str(FRONTEND_DIR), False)])
@@ -63,12 +63,12 @@ async def _async_register_frontend(hass: HomeAssistant) -> None:
     if editor_path.exists():
         resource_urls.append(EDITOR_URL)
     else:
-        LOGGER.warning("Bundled Sports Ticker card editor was not found at %s; graphical configuration will not be available", editor_path)
+        LOGGER.warning("Bundled Hush Sports Ticker card editor was not found at %s; graphical configuration will not be available", editor_path)
 
     if highlights_path.exists():
         resource_urls.append(HIGHLIGHTS_URL)
     else:
-        LOGGER.warning("Bundled Sports Ticker highlights card was not found at %s; highlights card will not be available", highlights_path)
+        LOGGER.warning("Bundled Hush Sports Ticker highlights card was not found at %s; highlights card will not be available", highlights_path)
 
     await _async_register_lovelace_resources(hass, resource_urls)
 
@@ -93,20 +93,20 @@ async def _async_register_lovelace_resources(hass: HomeAssistant, urls: list[str
                     await resources.async_update_item(
                         match["id"], {"res_type": "module", "url": url}
                     )
-                    LOGGER.debug("Updated Sports Ticker Lovelace resource: %s", url)
+                    LOGGER.debug("Updated Hush Sports Ticker Lovelace resource: %s", url)
             else:
                 created = await resources.async_create_item(
                     {"res_type": "module", "url": url}
                 )
                 existing.append(created)
-                LOGGER.debug("Registered Sports Ticker Lovelace resource: %s", url)
+                LOGGER.debug("Registered Hush Sports Ticker Lovelace resource: %s", url)
         return
 
     # YAML/non-storage resource mode cannot be modified through the resource
     # collection. Keep automatic loading available through the frontend API.
     for url in urls:
         add_extra_js_url(hass, url)
-        LOGGER.debug("Registered Sports Ticker frontend module fallback: %s", url)
+        LOGGER.debug("Registered Hush Sports Ticker frontend module fallback: %s", url)
 
 
 async def _async_prepare_auxiliary_coordinators(
@@ -206,7 +206,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload Sports Ticker."""
+    """Unload Hush Sports Ticker."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         runtime = hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)

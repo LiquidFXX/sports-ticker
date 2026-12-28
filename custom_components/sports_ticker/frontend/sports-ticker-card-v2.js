@@ -121,10 +121,10 @@ class SportsTickerCard extends HTMLElement {
   }
 
   setConfig(config) {
-    if (!config) throw new Error("Sports Ticker card requires configuration");
+    if (!config) throw new Error("Hush Sports Ticker card requires configuration");
     const presetName = PRESETS[config.preset] ? config.preset : "game";
     const family = PRESETS[presetName].family;
-    if (family === "game" && !config.entity) throw new Error("Game presets require a Sports Ticker entity");
+    if (family === "game" && !config.entity) throw new Error("Game presets require a Hush Sports Ticker entity");
     this._config = { preset: presetName, ...PRESETS[presetName].defaults, ...config };
     this._renderSignature = "";
     this._tickerEpoch = Date.now();
@@ -200,7 +200,7 @@ class SportsTickerCard extends HTMLElement {
     const stateObj = entityId ? this._hass.states[entityId] : null;
     if (!stateObj) {
       const message = this._config.use_delayed_scores === true && this._family() === "game"
-        ? "Enable Spoiler Delay in Sports Ticker settings, then wait for the first delayed scoreboard update."
+        ? "Enable Spoiler Delay in Hush Sports Ticker settings, then wait for the first delayed scoreboard update."
         : `Entity not found: ${this._config.entity}`;
       this.shadowRoot.innerHTML = this._styles() + this._message(message);
       return;
@@ -353,7 +353,7 @@ class SportsTickerCard extends HTMLElement {
       return;
     }
 
-    const league = attrs.league_name || attrs.league || "Sports Ticker";
+    const league = attrs.league_name || attrs.league || "Hush Sports Ticker";
     const stale = Boolean(attrs.stale);
     const compact = this._config.preset === "game_compact";
     const stateClass = game.completed ? "final" : game.live ? "live" : "scheduled";
@@ -422,8 +422,8 @@ class SportsTickerCard extends HTMLElement {
       const message = this._config.ticker_favorites_only === true
         ? "No games involving your selected favorite teams are available."
         : this._config.use_delayed_scores === true
-          ? "No delayed scores are available yet. Enable Spoiler Delay in Sports Ticker settings and allow the first hold period to finish."
-          : "No games are available for the selected ticker sports. Make sure those leagues are enabled in Sports Ticker.";
+          ? "No delayed scores are available yet. Enable Spoiler Delay in Hush Sports Ticker settings and allow the first hold period to finish."
+          : "No games are available for the selected ticker sports. Make sure those leagues are enabled in Hush Sports Ticker.";
       this.shadowRoot.innerHTML = this._styles() + this._message(message);
       return;
     }
@@ -647,8 +647,8 @@ window.customCards = window.customCards || [];
 if (!window.customCards.some((card) => card.type === "sports-ticker-card")) {
   window.customCards.push({
     type: "sports-ticker-card",
-    name: "Sports Ticker",
-    description: "Sports Ticker dashboard cards with selectable pre-made layouts and per-card options.",
+    name: "Hush Sports Ticker",
+    description: "Hush Sports Ticker dashboard cards with selectable pre-made layouts and per-card options.",
     preview: true,
     documentationURL: "https://github.com/LiquidFXX/sports-ticker",
     getEntitySuggestion: (hass, entityId) => {

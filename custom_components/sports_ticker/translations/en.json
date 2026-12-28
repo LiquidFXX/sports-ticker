@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "Sports Ticker Setup",
+        "title": "Hush Sports Ticker Setup",
         "description": "Choose the sports and leagues you want to track. These will create ESPN scoreboard sensors for your dashboards.",
         "data": {
           "leagues": "Sports & leagues",
@@ -51,7 +51,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "Sports Ticker Options",
+        "title": "Hush Sports Ticker Options",
         "description": "Update the sports, leagues, refresh rate, and ticker display options.",
         "data": {
           "leagues": "Sports & leagues",

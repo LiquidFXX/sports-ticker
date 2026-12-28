@@ -52,7 +52,7 @@ class SportsTickerHighlightsCard extends HTMLElement {
   }
 
   setConfig(config) {
-    if (!config?.entity) throw new Error("Sports Ticker Highlights requires a scoreboard entity");
+    if (!config?.entity) throw new Error("Hush Sports Ticker Highlights requires a scoreboard entity");
     this._config = {
       favorite_only: false,
       prefer_favorite: true,
@@ -296,13 +296,13 @@ class SportsTickerHighlightsCardEditor extends HTMLElement {
       .options{display:grid}.toggle{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:58px;border-bottom:1px solid color-mix(in srgb,var(--divider-color) 75%,transparent)}.toggle:last-child{border-bottom:0}.toggle-copy{display:grid;gap:3px}.toggle-title{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:650}.toggle-title ha-icon{--mdc-icon-size:19px;color:var(--secondary-text-color)}.toggle small{font-size:11px;line-height:1.35;color:var(--secondary-text-color)}.switch{position:relative;width:48px;height:28px;flex:0 0 48px}.switch input{position:absolute;opacity:0}.slider{position:absolute;inset:0;border-radius:999px;background:var(--disabled-color,#9e9e9e);cursor:pointer;transition:.18s}.slider:before{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;border-radius:50%;background:var(--card-background-color,#fff);box-shadow:0 1px 3px rgba(0,0,0,.35);transition:.18s}.switch input:checked+.slider{background:var(--primary-color)}.switch input:checked+.slider:before{transform:translateX(20px)}
       .favorite-note{display:flex;align-items:flex-start;gap:8px;padding:11px 12px;border-radius:10px;background:var(--secondary-background-color);font-size:12px;line-height:1.4;color:var(--secondary-text-color)}.favorite-note ha-icon{--mdc-icon-size:18px;color:var(--primary-color)}
     </style><div class="editor">
-      <section class="section"><div class="eyebrow">Highlights source</div><div class="league-grid">${available.map(([key, sport]) => `<button type="button" class="league ${sport.entity === currentEntity ? "selected" : ""}" data-entity="${sport.entity}">${sport.label}</button>`).join("")}</div><div class="helper">Only leagues enabled in Sports Ticker are shown.</div></section>
+      <section class="section"><div class="eyebrow">Highlights source</div><div class="league-grid">${available.map(([key, sport]) => `<button type="button" class="league ${sport.entity === currentEntity ? "selected" : ""}" data-entity="${sport.entity}">${sport.label}</button>`).join("")}</div><div class="helper">Only leagues enabled in Hush Sports Ticker are shown.</div></section>
       <section class="section"><div class="eyebrow">Highlight options</div><div class="options">
         ${this._toggle("favorite-only", "Favorite teams only", "mdi:star", this._config.favorite_only === true, "Never fall back to another team's highlight.")}
         ${this._toggle("prefer-favorite", "Prefer favorite team", "mdi:star-outline", this._config.prefer_favorite !== false, "When favorite-only is off, choose a favorite-team highlight first when available.")}
         ${this._toggle("show-recap", "Show recap text", "mdi:text-box-outline", this._config.show_recap !== false)}
         ${this._toggle("show-espn", "Show ESPN link", "mdi:open-in-new", this._config.show_espn_link !== false)}
-      </div><div class="favorite-note"><ha-icon icon="mdi:information-outline"></ha-icon><span>The favorite team comes from the selected league's Sports Ticker integration settings. You do not need to configure it again on this card.</span></div></section>
+      </div><div class="favorite-note"><ha-icon icon="mdi:information-outline"></ha-icon><span>The favorite team comes from the selected league's Hush Sports Ticker integration settings. You do not need to configure it again on this card.</span></div></section>
     </div>`;
 
     this.shadowRoot.querySelectorAll("[data-entity]").forEach((button) => button.addEventListener("click", () => this._emit({ ...this._config, entity: button.dataset.entity })));
@@ -318,7 +318,7 @@ window.customCards = window.customCards || [];
 if (!window.customCards.some((card) => card.type === "sports-ticker-highlights-card")) {
   window.customCards.push({
     type: "sports-ticker-highlights-card",
-    name: "Sports Ticker — Game Highlights",
+    name: "Hush Sports Ticker — Game Highlights",
     description: "Playable ESPN game highlights with optional favorite-team-only filtering.",
     preview: true,
   });

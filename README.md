@@ -1,6 +1,8 @@
 <div align="center">
 
-# 🏟️ Sports Ticker for Home Assistant
+# 🏟️ Hush Sports Ticker for Home Assistant
+
+**Part of the Hush ecosystem · formerly Sports Ticker**
 
 ### Turn ESPN sports data into live Home Assistant scoreboards, tickers, game cards, rankings, standings, highlights, and team-focused dashboards.
 
@@ -14,13 +16,15 @@
 
 **Stable release:** `v0.20.5`
 
+Existing releases may still display the former name. The rebrand retains the `sports_ticker` integration domain, installation paths, card types, and entity identifiers; no reinstall is intended.
+
 </div>
 
 ---
 
 ## See it in action
 
-Sports Ticker gives Home Assistant a reusable ESPN-powered sports data layer plus native dashboard cards for live games, highlights, scrolling scoreboards, and College Football rankings. The existing Lovelace examples remain available for users who want fully custom layouts.
+Hush Sports Ticker gives Home Assistant a reusable ESPN-powered sports data layer plus native dashboard cards for live games, highlights, scrolling scoreboards, and College Football rankings. The existing Lovelace examples remain available for users who want fully custom layouts.
 
 <a href="https://github.com/LiquidFXX/sports-ticker/blob/main/examples/images/Recording%202026-09-15%20100745.gif">
   <img src="https://github.com/LiquidFXX/sports-ticker/blob/main/examples/images/Recording%202026-09-15%20100745.gif" width="100%">
@@ -30,12 +34,12 @@ Sports Ticker gives Home Assistant a reusable ESPN-powered sports data layer plu
 
 ---
 
-## What Sports Ticker can do
+## What Hush Sports Ticker can do
 
 | Feature | What you get |
 | :--- | :--- |
 | 🏟️ **Live scoreboards** | ESPN scoreboard data for enabled leagues, including events, teams, scores, status, venue, broadcasts, and game metadata where available |
-| 🧩 **Built-in Game card** | Standard and compact matchup layouts using Sports Ticker scoreboard entities |
+| 🧩 **Built-in Game card** | Standard and compact matchup layouts using Hush Sports Ticker scoreboard entities |
 | 🎬 **Built-in Game Highlights card** | Playable ESPN game highlights with favorite-team-only and prefer-favorite selection options |
 | 📺 **Built-in Multi-Sport Ticker** | Responsive scrolling scoreboard across supported leagues with configurable speed, game count, logos, and pause behavior |
 | 🏈 **Built-in CFB Rankings card** | Responsive AP Top 25 / Coaches / CFP rankings with logos, records, poll points, movement, Top 5 strip, cache state, and visual-editor controls |
@@ -48,19 +52,19 @@ Sports Ticker gives Home Assistant a reusable ESPN-powered sports data layer plu
 | ⏱️ **Optional spoiler delay** | Hold scoreboard snapshots 30–180 seconds behind ESPN retrieval in separate delayed entities; live scoreboard sensors are unchanged |
 | 💾 **Failure-resistant data** | Last-good caching keeps cards populated when ESPN temporarily times out or returns bad data |
 
-Sports Ticker remains a reusable sports-data layer. Built-in cards are additive; existing sensors, entity IDs, YAML examples, `custom:button-card`, `card-mod`, Mushroom, and custom dashboards remain supported.
+Hush Sports Ticker remains a reusable sports-data layer. Built-in cards are additive; existing sensors, entity IDs, YAML examples, `custom:button-card`, `card-mod`, Mushroom, and custom dashboards remain supported.
 
 ---
 
-## Built-in Sports Ticker cards
+## Built-in Hush Sports Ticker cards
 
-Sports Ticker bundles its own Home Assistant dashboard frontend. The integration serves and loads the card JavaScript automatically, so users do not need to manually add Lovelace resources.
+Hush Sports Ticker bundles its own Home Assistant dashboard frontend. The integration serves and loads the card JavaScript automatically, so users do not need to manually add Lovelace resources.
 
 ### Game
 
 <img width="470"  alt="image" src="https://github.com/user-attachments/assets/b21b7b24-d0a3-4530-ac9d-050c0464414a" />
 
-Use the main Sports Ticker card for a single matchup. The visual editor includes **Standard** and **Compact** layouts with options for league label, team logos, records, venue, and broadcast information.
+Use the main Hush Sports Ticker card for a single matchup. The visual editor includes **Standard** and **Compact** layouts with options for league label, team logos, records, venue, and broadcast information.
 
 ```yaml
 type: custom:sports-ticker-card
@@ -81,7 +85,7 @@ It supports:
 - Optional ESPN link.
 - Large centered play control for touch-friendly dashboards.
 
-The favorite team comes from the selected league's Sports Ticker integration settings; it does not need to be configured again on the card. If you use spoiler protection, point Highlights cards at the corresponding delayed scoreboard sensor to avoid reading newly published events from the live feed.
+The favorite team comes from the selected league's Hush Sports Ticker integration settings; it does not need to be configured again on the card. If you use spoiler protection, point Highlights cards at the corresponding delayed scoreboard sensor to avoid reading newly published events from the live feed.
 
 ```yaml
 type: custom:sports-ticker-highlights-card
@@ -97,7 +101,7 @@ show_espn_link: true
 
 The built-in College Football Rankings card uses `sensor.espn_college_football_rankings` automatically. In the visual editor, choose **CFB Rankings** and configure the poll, number of teams, Top 5 strip, team records, poll points, first-place votes, and ranking movement.
 
-With **Auto** selected, the card follows Sports Ticker's `primary_poll` and falls back to the AP Top 25 when needed.
+With **Auto** selected, the card follows Hush Sports Ticker's `primary_poll` and falls back to the AP Top 25 when needed.
 
 ```yaml
 type: custom:sports-ticker-card
@@ -173,7 +177,7 @@ Typical attributes include `events`, season/day metadata, favorite-team informat
 
 ### Optional delayed scoreboards (spoiler protection)
 
-Under **Sports Ticker → Configure**, set **Scoreboard spoiler delay** to Off (default), 30, 60, 90, 120, or 180 seconds.
+Under **Hush Sports Ticker → Configure**, set **Scoreboard spoiler delay** to Off (default), 30, 60, 90, 120, or 180 seconds.
 
 When enabled, a second sensor is created for every selected league, for example:
 
@@ -183,7 +187,7 @@ sensor.espn_cfb_scoreboard_delayed
 sensor.espn_mlb_scoreboard_delayed
 ```
 
-Delayed entities publish a copied scoreboard snapshot **only after its hold period has passed**, timed from when Sports Ticker fetched it. They expose the same `events` and league metadata attributes as the corresponding live scoreboards, plus `spoiler_delay_seconds`. The integration continues polling ESPN at its configured interval; this option does **not** reduce polling frequency.
+Delayed entities publish a copied scoreboard snapshot **only after its hold period has passed**, timed from when Hush Sports Ticker fetched it. They expose the same `events` and league metadata attributes as the corresponding live scoreboards, plus `spoiler_delay_seconds`. The integration continues polling ESPN at its configured interval; this option does **not** reduce polling frequency.
 
 For the built-in **Game** or **Multi-Sport Ticker** cards, enable **Use delayed scoreboard data** in the card editor; the cards will never silently fall back to live scores if a delayed sensor is missing or warming up. For other cards, use the delayed entity ID explicitly:
 
@@ -214,20 +218,20 @@ sensor.espn_nfl_next_game
 sensor.espn_cfb_next_game
 ```
 
-These sensors automatically follow the favorite team selected in Sports Ticker settings. Soccer leagues also expose their own next-game sensors when enabled (for example, the Premier League uses `sensor.espn_premier_league_next_game`, depending on the entity ID Home Assistant assigns).
+These sensors automatically follow the favorite team selected in Hush Sports Ticker settings. Soccer leagues also expose their own next-game sensors when enabled (for example, the Premier League uses `sensor.espn_premier_league_next_game`, depending on the entity ID Home Assistant assigns).
 
-**ESPN soccer team identifiers:** Sports Ticker now uses ESPN's `MAN` abbreviation / team ID `360` for Manchester United and `MNC` / `382` for Manchester City in the Premier League and Champions League. Older saved favorite codes (`MUN` and `MCI`) continue working without reconfiguration. Other mismatched soccer picker codes can be matched by an exact, unique full team name from ESPN's team catalog, and subsequent schedule lookups use the resolved numeric ID. Soccer recent-form and upcoming-game matching uses ESPN's resolved abbreviation so fixtures and results are not accidentally dropped.
+**ESPN soccer team identifiers:** Hush Sports Ticker now uses ESPN's `MAN` abbreviation / team ID `360` for Manchester United and `MNC` / `382` for Manchester City in the Premier League and Champions League. Older saved favorite codes (`MUN` and `MCI`) continue working without reconfiguration. Other mismatched soccer picker codes can be matched by an exact, unique full team name from ESPN's team catalog, and subsequent schedule lookups use the resolved numeric ID. Soccer recent-form and upcoming-game matching uses ESPN's resolved abbreviation so fixtures and results are not accidentally dropped.
 
 ### MLS favorites — complete ESPN roster
 
-When choosing **MLS** in the Sports Ticker integration's Favorite Teams step, Home Assistant now loads the current MLS club list from ESPN's teams catalog (including **New England Revolution**). The prior built-in choices remain available if ESPN cannot be reached, so the picker still works offline.
+When choosing **MLS** in the Hush Sports Ticker integration's Favorite Teams step, Home Assistant now loads the current MLS club list from ESPN's teams catalog (including **New England Revolution**). The prior built-in choices remain available if ESPN cannot be reached, so the picker still works offline.
 
 Favorites are keyed by league, so selecting `NE` for **New England Revolution** does not change an NFL favorite of `NE` for **New England Patriots**. MLS's Revolution uses ESPN team ID `189` for schedule requests (`/sports/soccer/usa.1/teams/189/schedule`). For other MLS clubs, the integration resolves the selected abbreviation through ESPN's team catalog. After choosing a favorite, reload the integration and inspect the corresponding `*_next_game` entity.
 
 ### Multiple favorite teams per league
 
-In **Sports Ticker → Configure → Favorite Teams**, select **multiple teams** for any
-enabled team league. Sports Ticker fetches the current team options from ESPN when
+In **Hush Sports Ticker → Configure → Favorite Teams**, select **multiple teams** for any
+enabled team league. Hush Sports Ticker fetches the current team options from ESPN when
 available, retaining built-in choices if ESPN is temporarily offline. College
 Football also provides a comma-separated field for custom abbreviations.
 
@@ -243,7 +247,7 @@ favorite_teams:
     - MIA
 ```
 
-When configured this way, Sports Ticker creates separate sensors:
+When configured this way, Hush Sports Ticker creates separate sensors:
 
 ```text
 sensor.espn_nhl_next_game           # unchanged: first favorite (BOS)
@@ -327,21 +331,21 @@ Includes normalized leader groups such as home runs, RBI, hits, stolen bases, wi
 
 ### HACS
 
-Sports Ticker is installed as a **custom HACS integration**.
+Hush Sports Ticker is installed as a **custom HACS integration**.
 
 1. Open **HACS → Integrations**.
 2. Open the three-dot menu and choose **Custom repositories**.
 3. Add `https://github.com/LiquidFXX/sports-ticker`.
 4. Select **Integration** as the category.
-5. Install **Sports Ticker**.
+5. Install **Hush Sports Ticker**.
 6. Restart Home Assistant.
-7. Go to **Settings → Devices & services → Add integration → Sports Ticker**.
+7. Go to **Settings → Devices & services → Add integration → Hush Sports Ticker**.
 
 Release builds include a `sports_ticker.zip` asset for HACS installation.
 
 ### Manual installation
 
-Copy `custom_components/sports_ticker/` to `config/custom_components/sports_ticker/`, restart Home Assistant, then add **Sports Ticker** from **Settings → Devices & services**.
+Copy `custom_components/sports_ticker/` to `config/custom_components/sports_ticker/`, restart Home Assistant, then add **Hush Sports Ticker** from **Settings → Devices & services**.
 
 ---
 
@@ -350,7 +354,7 @@ Copy `custom_components/sports_ticker/` to `config/custom_components/sports_tick
 Open:
 
 ```text
-Settings → Devices & services → Sports Ticker → Configure
+Settings → Devices & services → Hush Sports Ticker → Configure
 ```
 
 Choose the leagues you want, then configure favorite teams, poll interval, spoiler delay (optional), ticker speed, and other available league settings.
@@ -375,7 +379,7 @@ Community frontend cards remain optional and are only required by examples that 
 
 ## Reliability and caching
 
-ESPN endpoints occasionally timeout, return incomplete data, or temporarily fail. Sports Ticker preserves the last known good result whenever possible instead of blanking dashboards.
+ESPN endpoints occasionally timeout, return incomplete data, or temporarily fail. Hush Sports Ticker preserves the last known good result whenever possible instead of blanking dashboards.
 
 Fresh data reports `stale: false`; cached fallback data reports `stale: true` with source/error metadata so cards and automations can react appropriately.
 
@@ -387,10 +391,10 @@ The current stable release is **v0.20.5**.
 
 ### What is new in v0.20.5
 
-- **Built-in College Football Rankings card** — a native Sports Ticker card with visual-editor support for Auto/AP/Coaches/CFP polls, Top 5 strip, records, poll points, first-place votes, ranking movement, responsive two-column desktop layout, and denser tablet/mobile layouts.
+- **Built-in College Football Rankings card** — a native Hush Sports Ticker card with visual-editor support for Auto/AP/Coaches/CFP polls, Top 5 strip, records, poll points, first-place votes, ranking movement, responsive two-column desktop layout, and denser tablet/mobile layouts.
 - **NFL fantasy data** — new `sensor.espn_nfl_fantasy_raw` with current-week and season-to-date leaderboards, actual/projected fantasy scoring, ownership/start percentages, roster movement, player stats, and fantasy-relevant injuries.
 - **Improved NFL fantasy injury handling** — filters out non-injury Active rows and enriches injury records with athlete/team information where ESPN data allows.
-- **More reliable bundled frontend loading** — Sports Ticker explicitly registers its Lovelace module resources when Home Assistant resource storage is available, with a fallback for YAML/non-storage resource mode.
+- **More reliable bundled frontend loading** — Hush Sports Ticker explicitly registers its Lovelace module resources when Home Assistant resource storage is available, with a fallback for YAML/non-storage resource mode.
 - **Frontend/editor refinements** — improved card picker/editor behavior, responsive sizing, cache-busting, and CFB rankings customization while preserving existing YAML configurations and entity IDs.
 
 The v0.20.5 feature line was validated through the alpha builds before promotion to stable, including Home Assistant tests, Hassfest, and HACS validation.
@@ -407,7 +411,7 @@ Future feature lines are planned around seasonal timing, with additional soccer 
 
 ### A sensor is missing
 
-Confirm that its league is enabled under **Sports Ticker → Configure**, then reload or restart Home Assistant after an integration update.
+Confirm that its league is enabled under **Hush Sports Ticker → Configure**, then reload or restart Home Assistant after an integration update.
 
 ### Sensors stay restored or unavailable after a Home Assistant restart
 
@@ -418,7 +422,7 @@ If this still occurs, please share the Home Assistant startup log lines around `
 
 ### A built-in card is missing
 
-Confirm Sports Ticker is updated to `v0.20.5` or newer, restart Home Assistant, and reload the Home Assistant frontend after the integration update.
+Confirm Hush Sports Ticker is updated to `v0.20.5` or newer, restart Home Assistant, and reload the Home Assistant frontend after the integration update.
 
 ### A card is blank
 
@@ -430,7 +434,7 @@ ESPN does not publish a playable highlight for every event. With **Favorite team
 
 ### The sensor says `Cached`
 
-Sports Ticker could not retrieve a valid fresh response and is intentionally preserving the last good data instead of clearing the sensor.
+Hush Sports Ticker could not retrieve a valid fresh response and is intentionally preserving the last good data instead of clearing the sensor.
 
 ---
 
@@ -447,7 +451,7 @@ Sports Ticker could not retrieve a valid fresh response and is intentionally pre
 
 ## Support
 
-If Sports Ticker helps build your Home Assistant sports dashboard, starring the repository helps other users find it.
+If Hush Sports Ticker helps build your Home Assistant sports dashboard, starring the repository helps other users find it.
 
 Issues, feature requests, card ideas, and tested ESPN data improvements are welcome through the repository issue tracker.
 

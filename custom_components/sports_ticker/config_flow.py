@@ -390,7 +390,7 @@ def _submitted_favorite_names(
 
 
 class SportsTickerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Handle Sports Ticker config flow."""
+    """Handle Hush Sports Ticker config flow."""
 
     VERSION = 1
 
@@ -452,7 +452,7 @@ class SportsTickerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             }
 
             return self.async_create_entry(
-                title="Sports Ticker",
+                title="Hush Sports Ticker",
                 data=data,
             )
 

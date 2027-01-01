@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import timedelta
 from typing import Any
@@ -13,6 +14,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_FAVORITE_TEAM_NAMES, CONF_FAVORITE_TEAMS, CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL, TEAM_OPTIONS
+from .cfb_favorites import CFB_TEAM_RESOURCES
 from .favorite_team_codes import canonical_favorite_team, known_soccer_team_id
 from .favorites import favorite_codes, favorite_names
 from .league_data import TEAM_LEAGUES, league_profile, site_resource_url
@@ -103,47 +105,84 @@ class FavoriteTeamScheduleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return payload if isinstance(payload, dict) else None
 
     async def _resolve_team_id(self, favorite: str) -> str | None:
+        """Resolve the correct ESPN team ID, including FBS and FCS clubs."""
         if favorite in self._resolved_team_ids:
             return self._resolved_team_ids[favorite]
-        # Soccer competitions can have more than one page of teams.
-        resource = "teams?limit=1000" if self.profile.get("sport") == "soccer" else "teams"
-        payload = await self._try_json(site_resource_url(self.league, resource), required=True)
-        teams = self._team_catalog(payload)
-        for team in teams:
-            if str(team.get("abbreviation") or "").strip().upper() != favorite:
-                continue
-            team_id = team.get("id")
-            if team_id not in (None, ""):
-                self._resolved_team_ids[favorite] = str(team_id)
-                self._resolved_team_codes[favorite] = str(
-                    team.get("abbreviation") or favorite
-                ).strip().upper()
-                return str(team_id)
 
-        # Other soccer picker codes can differ too. Match the configured
-        # full team name to ESPN's catalog, but only if it identifies exactly
-        # one team, to avoid guessing from ambiguous abbreviations.
-        if self.profile.get("sport") != "soccer":
-            return None
+        if self.league == "cfb":
+            # FCS teams are not reliably in the default college-football
+            # catalog. Search both subdivisions without letting one outage
+            # hide the other.
+            responses = await asyncio.gather(
+                *(
+                    self._try_json(site_resource_url(self.league, resource))
+                    for resource in CFB_TEAM_RESOURCES
+                ),
+                return_exceptions=True,
+            )
+            teams: list[dict[str, Any]] = []
+            seen: set[str] = set()
+            for response in responses:
+                if not isinstance(response, dict):
+                    continue
+                for team in self._team_catalog(response):
+                    team_id = str(team.get("id") or "").strip()
+                    if team_id and team_id not in seen:
+                        teams.append(team)
+                        seen.add(team_id)
+        else:
+            resource = (
+                "teams?limit=1000"
+                if self.profile.get("sport") == "soccer" else "teams"
+            )
+            payload = await self._try_json(
+                site_resource_url(self.league, resource), required=True
+            )
+            teams = self._team_catalog(payload)
+
         opts = {**self.entry.data, **self.entry.options}
         desired_name = favorite_names(opts, self.league).get(favorite, "")
-        if not desired_name:
-            return None
-        candidates = [
+        matches = [
             team for team in teams
-            if any(
-                str(team.get(key) or "").strip().casefold() == desired_name.casefold()
-                for key in ("displayName", "shortDisplayName")
-            )
+            if str(team.get("abbreviation") or "").strip().upper() == favorite
+            and team.get("id") not in (None, "")
         ]
-        if len(candidates) != 1 or candidates[0].get("id") in (None, ""):
-            return None
-        team = candidates[0]
-        self._resolved_team_ids[favorite] = str(team["id"])
+
+        def name_matches(team: dict[str, Any]) -> bool:
+            return bool(desired_name) and any(
+                str(team.get(key) or "").strip().casefold() == desired_name.casefold()
+                for key in ("displayName", "shortDisplayName", "name")
+            )
+
+        # Avoid choosing a wrong club if an abbreviation is reused across
+        # subdivisions. Prefer an exact full-name match when available.
+        if len(matches) == 1:
+            selected = matches[0]
+        elif len(matches) > 1:
+            by_name = [team for team in matches if name_matches(team)]
+            if len(by_name) != 1:
+                return None
+            selected = by_name[0]
+        else:
+            # Some built-in or previously saved codes differ from ESPN's
+            # current abbreviation. Soccer and College Football can resolve
+            # an unambiguous exact display name instead.
+            if self.profile.get("sport") != "soccer" and self.league != "cfb":
+                return None
+            by_name = [
+                team for team in teams if team.get("id") not in (None, "")
+                and name_matches(team)
+            ]
+            if len(by_name) != 1:
+                return None
+            selected = by_name[0]
+
+        team_id = str(selected["id"])
+        self._resolved_team_ids[favorite] = team_id
         self._resolved_team_codes[favorite] = str(
-            team.get("abbreviation") or favorite
+            selected.get("abbreviation") or favorite
         ).strip().upper()
-        return str(team["id"])
+        return team_id
 
     @staticmethod
     def _team_catalog(payload: dict[str, Any] | None) -> list[dict[str, Any]]:

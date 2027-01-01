@@ -70,6 +70,8 @@ def coordinator_class():
         "canonical_favorite_team": identity.canonical_favorite_team,
         "known_soccer_team_id": identity.known_soccer_team_id,
         "site_resource_url": league_data.site_resource_url,
+        "asyncio": asyncio,
+        "CFB_TEAM_RESOURCES": ("teams?groups=80&limit=1000", "teams?groups=81&limit=1000"),
         "TEAM_OPTIONS": const.TEAM_OPTIONS,
         "CONF_FAVORITE_TEAMS": const.CONF_FAVORITE_TEAMS,
         "favorite_codes": lambda opts, league: [
@@ -273,6 +275,81 @@ class SoccerFavoriteTests(unittest.TestCase):
         self.assertEqual(result["event"]["id"], "new-match")
         self.assertEqual(result["upcoming_games"][0]["event_id"], "new-match")
         self.assertEqual(obj._resolved_team_codes["OLD"], "NEW")
+
+    def test_cfb_custom_code_resolves_exact_name_across_fbs_and_fcs(self):
+        direct = league_data.site_resource_url("cfb", "teams/chst/schedule")
+        fbs = league_data.site_resource_url("cfb", "teams?groups=80&limit=1000")
+        fcs = league_data.site_resource_url("cfb", "teams?groups=81&limit=1000")
+        numeric = league_data.site_resource_url("cfb", "teams/777/schedule")
+        obj = coordinator("cfb", "CHST", {
+            direct: None,
+            fbs: {"sports": [{"leagues": [{"teams": [
+                {"team": {"id": "36", "abbreviation": "CSU",
+                          "displayName": "Colorado State Rams"}}
+            ]}]}]},
+            fcs: {"sports": [{"leagues": [{"teams": [
+                {"team": {"id": "777", "abbreviation": "CHI",
+                          "displayName": "Chicago State Cougars"}}
+            ]}]}]},
+            numeric: {"events": [
+                game("future", "2099-05-01T20:00:00Z", "pre", "CHI", "777"),
+                game("previous", "2026-09-01T20:00:00Z", "post", "CHI", "777", 24, 7),
+            ]},
+        })
+        result = asyncio.run(obj._async_update_data())
+        self.assertEqual(obj.calls, [direct, fbs, fcs, numeric])
+        self.assertEqual(obj._resolved_team_ids["CHST"], "777")
+        self.assertEqual(obj._resolved_team_codes["CHST"], "CHI")
+        self.assertEqual(result["event"]["id"], "future")
+        self.assertEqual(result["upcoming_games"][0]["event_id"], "future")
+        self.assertEqual(result["recent_games"][0]["event_id"], "previous")
+        self.assertIsNone(result["_sports_ticker_meta"]["last_error"])
+
+    def test_cfb_resolves_when_one_subdivision_request_fails(self):
+        direct = league_data.site_resource_url("cfb", "teams/wof/schedule")
+        fbs = league_data.site_resource_url("cfb", "teams?groups=80&limit=1000")
+        fcs = league_data.site_resource_url("cfb", "teams?groups=81&limit=1000")
+        numeric = league_data.site_resource_url("cfb", "teams/88/schedule")
+
+        def response(url, required):
+            if url == fbs:
+                raise OSError("FBS temporary outage")
+            if url == fcs:
+                return {"sports": [{"leagues": [{"teams": [
+                    {"team": {"id": "88", "abbreviation": "WOF",
+                              "displayName": "Wofford Terriers"}}
+                ]}]}]}
+            if url == numeric:
+                return {"events": [
+                    game("upcoming", "2099-05-01T20:00:00Z", "pre", "WOF", "88")
+                ]}
+            return None
+
+        obj = coordinator("cfb", "WOF", response)
+        result = asyncio.run(obj._async_update_data())
+        self.assertEqual(result["event"]["id"], "upcoming")
+        self.assertIsNone(result["_sports_ticker_meta"]["last_error"])
+        self.assertEqual(obj._resolved_team_ids["WOF"], "88")
+
+    def test_cfb_duplicate_codes_are_not_resolved_to_wrong_club(self):
+        direct = league_data.site_resource_url("cfb", "teams/zzz/schedule")
+        fbs = league_data.site_resource_url("cfb", "teams?groups=80&limit=1000")
+        fcs = league_data.site_resource_url("cfb", "teams?groups=81&limit=1000")
+        make_team = lambda id_, name: {"team": {
+            "id": id_, "abbreviation": "ZZZ", "displayName": name
+        }}
+        obj = coordinator("cfb", "ZZZ", {
+            direct: None,
+            fbs: {"sports": [{"leagues": [{"teams": [
+                make_team("1", "Example University")
+            ]}]}]},
+            fcs: {"sports": [{"leagues": [{"teams": [
+                make_team("2", "Example College")
+            ]}]}]},
+        })
+        result = asyncio.run(obj._async_update_data())
+        self.assertIsNone(result["event"])
+        self.assertIn("Could not resolve", result["_sports_ticker_meta"]["last_error"])
 
     def test_ambiguous_full_name_does_not_guess_team_id(self):
         direct = league_data.site_resource_url("epl", "teams/whu/schedule")

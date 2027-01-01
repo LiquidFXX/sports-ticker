@@ -275,6 +275,29 @@ favorites.
 Selecting more teams means more ESPN schedule requests during startup
 and refreshes. The shared scoreboard polling frequency is unchanged.
 
+### Complete College Football favorites (2026 FBS and FCS)
+
+The College Football favorite-team picker includes a **266-team built-in
+fallback list**, contributed by [danieltaylor](https://github.com/danieltaylor/sports-ticker)
+in [Issue #24](https://github.com/LiquidFXX/sports-ticker/issues/24).
+This replaces the previous 17-team fallback list.
+
+When opening the Favorite Teams step, Sports Ticker requests ESPN's current
+team catalogs for both NCAA Division I subdivisions: **FBS** (group `80`)
+and **FCS** (group `81`). ESPN results update the available choices; the
+contributed list remains selectable if ESPN is temporarily unavailable.
+The results are merged by ESPN team ID, with ambiguous abbreviations
+excluded from the live catalog instead of guessing.
+
+Next-game tracking searches both subdivisions for unmatched College Football
+team codes, and can resolve a unique exact club name to ESPN's numeric ID.
+This supports the independent per-team sensors from Issue #23 and preserves
+existing CFB favorites, including legacy custom abbreviations.
+
+**Note:** ESPN controls schedule availability. A team can appear in the
+fallback picker even if ESPN's live catalog or upcoming schedule does not
+currently provide its data.
+
 ### NFL standings and playoff picture
 
 When NFL is enabled:

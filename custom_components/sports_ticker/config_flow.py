@@ -13,6 +13,7 @@ from homeassistant import config_entries
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers import selector
 
+from .cfb_favorites import CFB_TEAM_RESOURCES, combined_cfb_catalog
 from .favorite_team_codes import canonical_favorite_team
 from .favorites import favorite_names, normalize_favorites
 from .league_data import TEAM_LEAGUES, site_resource_url
@@ -59,21 +60,48 @@ def _league_options() -> list[selector.SelectOptionDict]:
 async def _async_league_team_choices(
     hass: Any, league: str
 ) -> list[dict[str, str]]:
-    """Fetch ESPN's team list for a league; retain offline preset choices."""
+    """Fetch current ESPN team choices, including both FBS and FCS.
+
+    Any transient failure retains the contributed/static fallback list. A
+    successful response from one CFB subdivision still adds its live teams.
+    """
     fallback = TEAM_OPTIONS.get(league, [])
     if league not in TEAM_LEAGUES:
         return list(fallback)
-    url = site_resource_url(league, "teams?limit=1000")
-    try:
-        async with async_timeout.timeout(5):
-            async with async_get_clientsession(hass).get(url) as response:
-                if response.status != 200:
-                    return merge_team_options(fallback, [])
-                payload = await response.json()
-        return merge_team_options(fallback, espn_league_team_options(payload))
-    except (aiohttp.ClientError, TimeoutError, ValueError, TypeError) as err:
-        _LOGGER.debug("%s favorite-team catalog unavailable: %s", league, err)
-        return merge_team_options(fallback, [])
+
+    resources = (
+        CFB_TEAM_RESOURCES if league == "cfb" else ("teams?limit=1000",)
+    )
+    session = async_get_clientsession(hass)
+
+    async def fetch(resource: str) -> dict[str, Any] | None:
+        url = site_resource_url(league, resource)
+        try:
+            async with async_timeout.timeout(5):
+                async with session.get(url) as response:
+                    if response.status != 200:
+                        _LOGGER.debug(
+                            "ESPN %s team catalog returned HTTP %s: %s",
+                            league, response.status, resource,
+                        )
+                        return None
+                    payload = await response.json()
+            return payload if isinstance(payload, dict) else None
+        except (aiohttp.ClientError, TimeoutError, ValueError, TypeError) as err:
+            _LOGGER.debug(
+                "%s favorite-team catalog unavailable for %s: %s",
+                league, resource, err,
+            )
+            return None
+
+    responses = await asyncio.gather(*(fetch(resource) for resource in resources))
+    if league == "cfb":
+        catalog = combined_cfb_catalog(responses)
+    else:
+        catalog = next((p for p in responses if isinstance(p, dict)), None)
+    return merge_team_options(
+        fallback, espn_league_team_options(catalog)
+    )
 
 
 async def _async_picker_options(

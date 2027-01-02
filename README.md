@@ -486,6 +486,36 @@ Fresh data reports `stale: false`; cached fallback data reports `stale: true` wi
 
 ---
 
+## Release cadence — every two weeks
+
+Hush Sports Ticker targets a **14-day release cycle**. The cadence begins
+with the **January 2, 2027** `v0.21.0-beta.1` feature preview, with
+the next planned release on **Saturday, January 16, 2027**.
+
+| Target date | Planned focus | Release decision |
+| :--- | :--- | :--- |
+| January 16, 2027 | Validate Hush v0.21.0 beta, fix NFL leaders/NCAA basketball issues, prepare stable candidate | Stable only after real Home Assistant confirmation; otherwise another beta |
+| January 30, 2027 | Feedback-driven dashboard refinements, compatibility fixes and top-priority issues | Patch or feature prerelease based on validation |
+| February 13, 2027 | Next prioritized feature increment and usability improvements | Scope selected from open issues and beta feedback |
+| February 27, 2027 | Continued improvements, documentation and maintenance | Quality-gated release |
+
+**Standard two-week cycle:** Collect feedback and prioritize during week one;
+finish implementation, regression tests, HACS/Hassfest validation,
+release notes and packaging in week two. Schedule a release target every
+other Saturday. Use GitHub Issues to track requirements and acceptance
+criteria before code is promoted.
+
+**Quality gates:** All Python and JavaScript tests, HACS, Hassfest, and the
+release workflow must pass. Significant new integrations, sensors or
+dashboard changes require real Home Assistant validation before being labeled
+stable. If that evidence is missing, publish a clearly marked **prerelease**
+or defer the release rather than shipping a known-broken stable version.
+
+Critical bug or security fixes can ship **outside** the two-week cadence.
+Version numbers reflect the changes and compatibility impact, not the date.
+The repository name and `sports_ticker` integration domain remain unchanged
+to preserve existing entities and automations.
+
 ## Current release
 
 The current stable release is **v0.20.5**.

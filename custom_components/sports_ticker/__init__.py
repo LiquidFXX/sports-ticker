@@ -19,6 +19,7 @@ from .next_game import FavoriteTeamScheduleCoordinator
 from .favorites import favorite_codes
 from .nfl_standings import NFLStandingsCoordinator
 from .nfl_fantasy import NFLFantasyCoordinator
+from .nfl_player_leaders import NFLPlayerLeadersCoordinator
 from .mlb_standings import MLBStandingsCoordinator
 from .standings import LeagueStandingsCoordinator
 from .cfb_rankings import CFBRankingsCoordinator
@@ -148,6 +149,7 @@ async def _async_prepare_auxiliary_coordinators(
             hass, entry, scoreboard
         )
         coordinators["nfl_fantasy"] = NFLFantasyCoordinator(hass, entry)
+        coordinators["nfl_player_leaders"] = NFLPlayerLeadersCoordinator(hass, entry)
     if "mlb" in scoreboard.leagues:
         coordinators["mlb_standings"] = MLBStandingsCoordinator(hass, entry)
     if "cfb" in scoreboard.leagues:
@@ -161,7 +163,8 @@ async def _async_prepare_auxiliary_coordinators(
             load_cache = getattr(coordinator, "async_load_cached_data", None)
             if load_cache is not None:
                 await load_cache()
-            await coordinator.async_refresh()
+            if not getattr(coordinator, "deferred_first_refresh", False):
+                await coordinator.async_refresh()
         except Exception:
             LOGGER.warning(
                 "Initial %s refresh unavailable; sensor will retry normally",
@@ -199,6 +202,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     try:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        # Pull large season leaderboards only after platforms have registered.
+        # Config-entry background tasks are canceled on unload/reload.
+        if "nfl_player_leaders" in auxiliaries:
+            entry.async_create_background_task(
+                hass, auxiliaries["nfl_player_leaders"].async_refresh(),
+                "sports_ticker_nfl_player_leaders_initial_refresh",
+            )
     except Exception:
         hass.data[DOMAIN].pop(entry.entry_id, None)
         raise

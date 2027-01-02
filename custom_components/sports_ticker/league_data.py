@@ -30,6 +30,22 @@ TEAM_LEAGUES: dict[str, dict[str, Any]] = {
         "postseason": False,
         "standings_profile": None,
     },
+    "ncaam": {
+        "sport": "basketball",
+        "espn_slug": "mens-college-basketball",
+        "label": "NCAA Men's Basketball",
+        "standings": False,
+        "postseason": False,
+        "standings_profile": None,
+    },
+    "ncaaw": {
+        "sport": "basketball",
+        "espn_slug": "womens-college-basketball",
+        "label": "NCAA Women's Basketball",
+        "standings": False,
+        "postseason": False,
+        "standings_profile": None,
+    },
     "nba": {
         "sport": "basketball",
         "espn_slug": "nba",

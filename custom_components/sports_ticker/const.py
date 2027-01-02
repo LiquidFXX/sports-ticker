@@ -34,7 +34,9 @@ LEAGUES = {
     "nfl": "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard",
     "cfb": "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard",
 
-    # Basketball
+    # Basketball (ESPN group 50 includes the full NCAA Division I slate)
+    "ncaam": "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard?groups=50&limit=500",
+    "ncaaw": "https://site.api.espn.com/apis/site/v2/sports/basketball/womens-college-basketball/scoreboard?groups=50&limit=500",
     "nba": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard",
     "wnba": "https://site.api.espn.com/apis/site/v2/sports/basketball/wnba/scoreboard",
 
@@ -59,6 +61,8 @@ LEAGUE_LABELS = {
     "mlb": "MLB",
     "nfl": "NFL",
     "cfb": "College Football",
+    "ncaam": "NCAA Men\'s Basketball",
+    "ncaaw": "NCAA Women\'s Basketball",
     "nba": "NBA",
     "wnba": "WNBA",
     "nhl": "NHL",
@@ -143,6 +147,30 @@ TEAM_OPTIONS = {
         {"value": "LAR", "label": "Los Angeles Rams"},
         {"value": "SF", "label": "San Francisco 49ers"},
         {"value": "SEA", "label": "Seattle Seahawks"},
+    ],
+
+    "ncaam": [
+        {"value": "CONN", "label": "UConn Huskies"},
+        {"value": "DUKE", "label": "Duke Blue Devils"},
+        {"value": "UNC", "label": "North Carolina Tar Heels"},
+        {"value": "UK", "label": "Kentucky Wildcats"},
+        {"value": "KU", "label": "Kansas Jayhawks"},
+        {"value": "GONZ", "label": "Gonzaga Bulldogs"},
+        {"value": "PUR", "label": "Purdue Boilermakers"},
+        {"value": "HOU", "label": "Houston Cougars"},
+        {"value": "ALA", "label": "Alabama Crimson Tide"},
+        {"value": "SC", "label": "South Carolina Gamecocks"},
+    ],
+    "ncaaw": [
+        {"value": "SC", "label": "South Carolina Gamecocks"},
+        {"value": "CONN", "label": "UConn Huskies"},
+        {"value": "USC", "label": "USC Trojans"},
+        {"value": "UCLA", "label": "UCLA Bruins"},
+        {"value": "ND", "label": "Notre Dame Fighting Irish"},
+        {"value": "TEX", "label": "Texas Longhorns"},
+        {"value": "LSU", "label": "LSU Tigers"},
+        {"value": "IOWA", "label": "Iowa Hawkeyes"},
+        {"value": "STAN", "label": "Stanford Cardinal"},
     ],
 
     "nba": [

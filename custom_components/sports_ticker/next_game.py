@@ -133,7 +133,9 @@ class FavoriteTeamScheduleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         else:
             resource = (
                 "teams?limit=1000"
-                if self.profile.get("sport") == "soccer" else "teams"
+                if self.profile.get("sport") == "soccer"
+                else "teams?groups=50&limit=1000" if self.league in ("ncaam", "ncaaw")
+                else "teams"
             )
             payload = await self._try_json(
                 site_resource_url(self.league, resource), required=True
@@ -167,7 +169,9 @@ class FavoriteTeamScheduleCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # Some built-in or previously saved codes differ from ESPN's
             # current abbreviation. Soccer and College Football can resolve
             # an unambiguous exact display name instead.
-            if self.profile.get("sport") != "soccer" and self.league != "cfb":
+            if self.profile.get("sport") != "soccer" and self.league not in (
+                "cfb", "ncaam", "ncaaw"
+            ):
                 return None
             by_name = [
                 team for team in teams if team.get("id") not in (None, "")

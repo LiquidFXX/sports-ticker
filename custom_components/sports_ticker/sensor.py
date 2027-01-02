@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .favorites import favorite_codes, favorite_names, mark_favorite_events
 from .cfb_rankings import CFBRankingsCoordinator, ESPNCFBRankings
+from .college_basketball_rankings import ESPNCollegeBasketballRankings
 from .const import DOMAIN, CONF_LEAGUES, CONF_FAVORITE_TEAMS, CONF_FAVORITE_TEAM_NAMES, LEAGUES, LEAGUE_LABELS, TEAM_OPTIONS, CONF_TICKER_SPEED, DEFAULT_TICKER_SPEED, CONF_TICKER_THEME, DEFAULT_TICKER_THEME, CONF_SPOILER_DELAY, DEFAULT_SPOILER_DELAY, SPOILER_DELAY_OPTIONS
 from .coordinator import MLB_PLAYER_LEADERS_KEY, SportsTickerCoordinator
 from .league_data import GENERIC_STANDINGS_LEAGUES, POSTSEASON_LEAGUES, TEAM_LEAGUES
@@ -74,6 +75,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 
     if "cfb" in leagues:
         entities.append(ESPNCFBRankings(auxiliary["cfb_rankings"]))
+    for basketball_league in ("ncaam", "ncaaw"):
+        if basketball_league in leagues:
+            entities.append(
+                ESPNCollegeBasketballRankings(
+                    auxiliary[f"{basketball_league}_rankings"]
+                )
+            )
 
     for league in leagues:
         postseason = auxiliary.get(f"postseason:{league}")

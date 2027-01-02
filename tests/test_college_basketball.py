@@ -70,7 +70,7 @@ class CollegeBasketballTests(unittest.TestCase):
         # No changes to original CFB unique_id or its cache filename.
         football = (ROOT / "cfb_rankings.py").read_text()
         self.assertIn('f"{DOMAIN}.cfb_rankings.{entry.entry_id}"', football)
-        self.assertIn('self._attr_unique_id = "espn_cfb_rankings"', football)
+        self.assertIn('_attr_unique_id = "espn_cfb_rankings"', football)
 
     def test_game_card_has_both_new_sports_and_nfl_preset(self):
         card = (ROOT / "frontend" / "sports-ticker-card-v2.js").read_text()

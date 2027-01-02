@@ -1,4 +1,4 @@
-const CARD_VERSION = "0.6.5";
+const CARD_VERSION = "0.7.0-beta.1";
 
 const htmlEscape = (value) => String(value ?? "")
   .replaceAll("&", "&amp;")
@@ -13,6 +13,8 @@ const SPORT_DEFS = {
   nfl: { label: "NFL", entity: "sensor.espn_nfl_scoreboard_raw", kind: "football", accent: "#2563eb" },
   cfb: { label: "CFB", entity: "sensor.espn_cfb_scoreboard_raw", kind: "football", accent: "#7c3aed" },
   mlb: { label: "MLB", entity: "sensor.espn_mlb_scoreboard_raw", kind: "baseball", accent: "#ef4444" },
+  ncaam: { label: "NCAA Men", entity: "sensor.espn_ncaam_scoreboard_raw", kind: "basketball", accent: "#a78bfa" },
+  ncaaw: { label: "NCAA Women", entity: "sensor.espn_ncaaw_scoreboard_raw", kind: "basketball", accent: "#f0abfc" },
   nba: { label: "NBA", entity: "sensor.espn_nba_scoreboard_raw", kind: "basketball", accent: "#f97316" },
   wnba: { label: "WNBA", entity: "sensor.espn_wnba_scoreboard_raw", kind: "basketball", accent: "#f59e0b" },
   nhl: { label: "NHL", entity: "sensor.espn_nhl_scoreboard_raw", kind: "hockey", accent: "#0ea5e9" },
@@ -79,6 +81,29 @@ const PRESETS = {
       ticker_favorites_only: false,
     },
   },
+  nfl_leaders: {
+    family: "nfl_leaders",
+    label: "NFL — Season Player Leaders",
+    defaults: {
+      entity: "sensor.espn_nfl_player_leaders_raw",
+      leader_category: "all",
+      max_leaders: 5,
+    },
+  },
+  college_rankings: {
+    family: "cfb_rankings",
+    label: "NCAA Basketball — Rankings",
+    defaults: {
+      entity: "sensor.espn_ncaam_rankings",
+      poll: "",
+      max_teams: 25,
+      show_top_five: true,
+      show_records: true,
+      show_points: true,
+      show_votes: true,
+      show_movement: true,
+    },
+  },
   cfb_rankings: {
     family: "cfb_rankings",
     label: "College Football — Rankings",
@@ -141,6 +166,7 @@ class SportsTickerCard extends HTMLElement {
 
   getCardSize() {
     if (this._family() === "ticker") return 1;
+    if (this._family() === "nfl_leaders") return 8;
     if (this._family() === "cfb_rankings") {
       const maxTeams = Math.max(1, Math.min(25, Number(this._config?.max_teams) || 25));
       return Math.max(5, Math.ceil(maxTeams / 2) + 3);
@@ -150,7 +176,7 @@ class SportsTickerCard extends HTMLElement {
 
   getGridOptions() {
     if (this._family() === "ticker") return { columns: 12, rows: 1, min_columns: 6, min_rows: 1 };
-    if (this._family() === "cfb_rankings") return { columns: 12, rows: "auto", min_columns: 6 };
+    if (["cfb_rankings", "nfl_leaders"].includes(this._family())) return { columns: 12, rows: "auto", min_columns: 6 };
     if (this._config?.preset === "game_compact") return { columns: 12, rows: 3, min_columns: 6, min_rows: 2 };
     return { columns: 12, rows: 4, min_columns: 6, min_rows: 3 };
   }
@@ -206,6 +232,10 @@ class SportsTickerCard extends HTMLElement {
       return;
     }
     const attrs = stateObj.attributes ?? {};
+    if (this._family() === "nfl_leaders") {
+      this._renderNFLLeaders(attrs);
+      return;
+    }
     if (this._family() === "cfb_rankings") {
       this._renderCFBRankings(attrs);
       return;
@@ -216,6 +246,55 @@ class SportsTickerCard extends HTMLElement {
       return;
     }
     this._renderGame(attrs, events);
+  }
+
+  _renderNFLLeaders(attrs) {
+    const categories = attrs.categories && typeof attrs.categories === "object"
+      ? attrs.categories : {};
+    const selected = String(this._config.leader_category || "all");
+    const keys = selected === "all" ? [
+      "passing_yards", "passing_touchdowns", "rushing_yards",
+      "receiving_yards", "total_touchdowns", "sacks", "tackles",
+    ] : [selected];
+    const limit = Math.max(1, Math.min(10, Number(this._config.max_leaders) || 5));
+    const sections = keys.map((key) => {
+      const data = categories[key];
+      if (!data) return "";
+      const rows = asArray(data.leaders).slice(0, limit);
+      if (!rows.length) return "";
+      return `<section class="hush-leader-section">
+        <div class="hush-leader-heading">
+          <span>${htmlEscape(data.label || key.replaceAll("_", " ").toUpperCase())}</span>
+          <span class="${data.stale ? "hush-cache" : "hush-live"}">${data.stale ? "CACHED" : "SEASON"}</span>
+        </div>
+        <div class="hush-leader-rows">${rows.map((row, i) => `
+          <div class="hush-leader-row">
+            <b class="hush-leader-rank">${htmlEscape(row.rank || i + 1)}</b>
+            <div class="hush-leader-person">
+              <strong>${htmlEscape(row.name || "Unknown player")}</strong>
+              <small>${htmlEscape(row.team || row.team_name || "NFL")}</small>
+            </div>
+            <div class="hush-leader-score">${htmlEscape(row.value ?? "—")}</div>
+          </div>
+        `).join("")}</div>
+      </section>`;
+    }).filter(Boolean);
+    if (!sections.length) {
+      this.shadowRoot.innerHTML = this._styles() + this._message(
+        "NFL season leaders are unavailable. Check the NFL Player Leaders sensor and its last_error attribute."
+      );
+      return;
+    }
+    this.shadowRoot.innerHTML = `${this._styles()}
+      <ha-card class="hush-leaders-card">
+        <div class="hush-leaders-header">
+          <span class="hush-leaders-eyebrow">HUSH SPORTS • NFL</span>
+          <h2>SEASON PLAYER LEADERS</h2>
+          <small>${htmlEscape(attrs.season || "")} REGULAR SEASON</small>
+        </div>
+        <div class="hush-leader-grid">${sections.join("")}</div>
+        <div class="hush-leaders-footer">${attrs.stale ? "Some statistics are cached" : "ESPN season statistics"}</div>
+      </ha-card>`;
   }
 
   _renderCFBRankings(attrs) {
@@ -231,10 +310,14 @@ class SportsTickerCard extends HTMLElement {
     }
 
     if (!rankings.length) {
-      this.shadowRoot.innerHTML = this._styles() + this._message("No College Football rankings are currently available.");
+      this.shadowRoot.innerHTML = this._styles() + this._message("No NCAA rankings are currently available.");
       return;
     }
 
+    const isBasketball = ["ncaam", "ncaaw"].includes(attrs.league);
+    const leagueCaption = attrs.league === "ncaam" ? "NCAA MEN'S BASKETBALL"
+      : attrs.league === "ncaaw" ? "NCAA WOMEN'S BASKETBALL" : "NCAA FOOTBALL";
+    const rankingTitle = isBasketball ? "COLLEGE BASKETBALL RANKINGS" : "COLLEGE FOOTBALL RANKINGS";
     const maxTeams = Math.max(1, Math.min(25, Number(this._config.max_teams) || 25));
     const teams = rankings.slice(0, maxTeams);
     const pollName = poll.short_name || poll.name || (pollKey === "cfp" ? "CFP Rankings" : pollKey === "coaches_poll" ? "Coaches Poll" : "AP Poll");
@@ -306,8 +389,8 @@ class SportsTickerCard extends HTMLElement {
         <div class="cfb-rankings-shell">
           <div class="cfb-header">
             <div class="cfb-header-main">
-              <div class="cfb-eyebrow">NCAA FOOTBALL</div>
-              <div class="cfb-title">COLLEGE FOOTBALL RANKINGS</div>
+              <div class="cfb-eyebrow">${htmlEscape(leagueCaption)}</div>
+              <div class="cfb-title">${htmlEscape(rankingTitle)}</div>
               <div class="cfb-subtitle">
                 <span class="cfb-poll">${htmlEscape(pollName)}</span>
                 ${attrs.season ? `<span class="cfb-dot">•</span><span>${htmlEscape(attrs.season)}</span>` : ""}
@@ -629,6 +712,15 @@ class SportsTickerCard extends HTMLElement {
 
   _styles() {
     return `<style>
+      :host{display:block;--st-gap:16px;container-type:inline-size}
+      .hush-leaders-card{overflow:hidden;border:1px solid var(--divider-color);border-radius:18px;background:var(--ha-card-background,var(--card-background-color));color:var(--primary-text-color)}
+      .hush-leaders-header{padding:18px 20px 15px;border-bottom:1px solid var(--divider-color);background:linear-gradient(110deg,color-mix(in srgb,#9a7fff 14%,transparent),transparent)}
+      .hush-leaders-eyebrow{font-size:9px;font-weight:900;letter-spacing:2px;color:#a78bfa}.hush-leaders-header h2{margin:4px 0;font-size:clamp(17px,2.6cqw,23px);font-weight:950;letter-spacing:.2px}.hush-leaders-header small{color:var(--secondary-text-color);font-size:10px;letter-spacing:.07em}
+      .hush-leader-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.hush-leader-section{min-width:0;padding:14px 18px;border-bottom:1px solid var(--divider-color)}.hush-leader-section:nth-child(odd){border-right:1px solid var(--divider-color)}
+      .hush-leader-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:11px;font-weight:900;letter-spacing:.03em}.hush-live,.hush-cache{font-size:8px;letter-spacing:1px;color:#a78bfa}.hush-cache{color:var(--warning-color)}
+      .hush-leader-rows{display:grid;gap:2px}.hush-leader-row{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:center;gap:8px;min-height:42px;padding:5px 0;border-bottom:1px solid color-mix(in srgb,var(--divider-color) 60%,transparent)}.hush-leader-row:last-child{border-bottom:0}
+      .hush-leader-rank{font-size:14px;color:#a78bfa;font-variant-numeric:tabular-nums}.hush-leader-person{display:grid;min-width:0;gap:2px}.hush-leader-person strong{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.hush-leader-person small{font-size:9px;color:var(--secondary-text-color)}.hush-leader-score{font-size:13px;font-weight:950;font-variant-numeric:tabular-nums}.hush-leaders-footer{padding:9px 20px;color:var(--secondary-text-color);font-size:10px}
+      @container(max-width:570px){.hush-leader-grid{grid-template-columns:1fr}.hush-leader-section:nth-child(odd){border-right:0}}
       :host{display:block;--st-gap:16px;container-type:inline-size}ha-card{overflow:hidden}.card{color:var(--primary-text-color);background:var(--ha-card-background,var(--card-background-color));padding:16px 18px}.header,.footer,.records{display:flex;align-items:center;justify-content:space-between;gap:12px}.header{min-height:24px;margin-bottom:12px}.header-left,.status-wrap,.meta{display:inline-flex;align-items:center;gap:6px}.league{font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--secondary-text-color)}.badge{padding:2px 6px;border-radius:999px;font-size:9px;font-weight:700;background:var(--secondary-background-color);color:var(--secondary-text-color)}.status{font-size:12px;font-weight:650}.game-live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--error-color);box-shadow:0 0 0 3px color-mix(in srgb,var(--error-color) 18%,transparent)}.matchup{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:var(--st-gap)}.team{min-width:0;text-align:center;opacity:.86}.team.winner{opacity:1}.logo-wrap{display:grid;place-items:center;height:72px;margin-bottom:7px}.logo{max-width:68px;max-height:68px;object-fit:contain}.logo.fallback{width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:var(--secondary-background-color);color:var(--secondary-text-color);font-weight:700}.team-name{font-size:14px;font-weight:650;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.center{min-width:92px;text-align:center}.scoreline{display:flex;justify-content:center;align-items:baseline;gap:8px;font-size:clamp(24px,6vw,38px);font-weight:750;font-variant-numeric:tabular-nums;line-height:1}.score-separator{color:var(--disabled-text-color);font-weight:400}.versus{font-size:20px;font-weight:700;color:var(--secondary-text-color)}.detail{margin-top:6px;max-width:145px;font-size:11px;line-height:1.3;color:var(--secondary-text-color)}.records{margin-top:8px;padding:0 max(8px,7%);font-size:11px;color:var(--secondary-text-color)}.footer{margin-top:14px;padding-top:11px;border-top:1px solid var(--divider-color);flex-wrap:wrap;justify-content:center;color:var(--secondary-text-color);font-size:11px}.meta ha-icon{--mdc-icon-size:15px}.message{padding:20px;color:var(--secondary-text-color)}.card.compact{padding:12px 14px}.card.compact .header{margin-bottom:7px;min-height:20px}.card.compact .logo-wrap{height:48px;margin-bottom:3px}.card.compact .logo{max-width:44px;max-height:44px}.card.compact .logo.fallback{width:42px;height:42px;font-size:11px}.card.compact .team-name{font-size:12px}.card.compact .center{min-width:72px}.card.compact .scoreline{font-size:clamp(22px,5vw,30px);gap:5px}.card.compact .detail{margin-top:3px;font-size:10px;max-width:110px}.card.compact .records{margin-top:5px;font-size:10px}.card.compact .footer{margin-top:8px;padding-top:7px}
       .cfb-rankings-card{overflow:hidden;border-radius:18px;background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color)}.cfb-rankings-shell{width:100%;min-width:0;color:var(--primary-text-color);background:var(--ha-card-background,var(--card-background-color))}.cfb-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:17px 18px 14px;border-bottom:1px solid var(--divider-color)}.cfb-header-main{min-width:0}.cfb-eyebrow{margin-bottom:4px;color:var(--secondary-text-color);font-size:8px;font-weight:900;letter-spacing:1.4px}.cfb-title{overflow:hidden;color:var(--primary-text-color);font-size:clamp(17px,2.5cqw,21px);font-weight:950;line-height:1.1;letter-spacing:.2px;white-space:nowrap;text-overflow:ellipsis}.cfb-subtitle{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-top:6px;color:var(--secondary-text-color);font-size:9px;font-weight:750}.cfb-poll{color:var(--primary-color);font-weight:900}.cfb-dot{opacity:.4}.cfb-header-badges{flex:0 0 auto;display:flex;align-items:center;gap:6px}.cfb-status,.cfb-top25{padding:5px 8px;border-radius:999px;font-size:8px;font-weight:900;letter-spacing:.5px;border:1px solid var(--divider-color)}.cfb-status.current{color:var(--success-color);background:color-mix(in srgb,var(--success-color) 8%,transparent)}.cfb-status.cached{color:var(--warning-color);background:color-mix(in srgb,var(--warning-color) 8%,transparent)}.cfb-top25{color:var(--primary-text-color);background:color-mix(in srgb,var(--primary-text-color) 5%,transparent)}.cfb-top-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:var(--divider-color);border-bottom:1px solid var(--divider-color)}.cfb-top-team{min-width:0;display:flex;align-items:center;justify-content:center;gap:5px;padding:8px 6px;background:var(--ha-card-background,var(--card-background-color));color:var(--secondary-text-color);font-size:9px;font-weight:800;white-space:nowrap;overflow:hidden}.cfb-top-team img{width:19px;height:19px;object-fit:contain}.cfb-top-rank{color:var(--primary-text-color);font-size:11px;font-weight:950}.cfb-top-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cfb-columns{display:grid;grid-template-columns:34px minmax(0,1fr) 150px;gap:8px;padding:8px 12px;color:var(--secondary-text-color);background:color-mix(in srgb,var(--primary-text-color) 2%,transparent);border-bottom:1px solid var(--divider-color);font-size:7px;font-weight:900;letter-spacing:.9px}.cfb-columns span:last-child{text-align:right}.cfb-rankings-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.cfb-ranking-row{position:relative;min-width:0;display:grid;grid-template-columns:34px 38px minmax(0,1fr) auto;align-items:center;gap:7px;min-height:55px;padding:6px 11px;box-sizing:border-box;border-bottom:1px solid var(--divider-color)}.cfb-ranking-row:nth-child(odd){border-right:1px solid var(--divider-color)}.cfb-ranking-row::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--team-color);opacity:.8}.cfb-ranking-row:hover{background:color-mix(in srgb,var(--team-color) 5%,transparent)}.cfb-rank-number{text-align:center;color:var(--primary-text-color);font-size:18px;font-weight:950;font-variant-numeric:tabular-nums}.cfb-logo-shell{width:34px;height:34px;display:flex;align-items:center;justify-content:center;padding:2px;box-sizing:border-box;border-radius:9px;background:color-mix(in srgb,var(--primary-text-color) 5%,transparent);border:1px solid var(--divider-color)}.cfb-team-logo{width:28px;height:28px;object-fit:contain}.cfb-logo-fallback{color:var(--secondary-text-color);font-size:8px;font-weight:900}.cfb-team-info{min-width:0}.cfb-team-name{overflow:hidden;color:var(--primary-text-color);font-size:12px;font-weight:900;line-height:1.15;white-space:nowrap;text-overflow:ellipsis}.cfb-team-meta{display:flex;align-items:center;gap:4px;margin-top:3px;color:var(--secondary-text-color);font-size:8px;font-weight:700}.cfb-record{font-weight:850}.cfb-ranking-stats{display:flex;align-items:center;justify-content:flex-end;gap:9px}.cfb-stat{min-width:30px;display:flex;flex-direction:column;align-items:center;gap:1px}.cfb-stat strong{color:var(--primary-text-color);font-size:10px;font-weight:900;font-variant-numeric:tabular-nums}.cfb-stat span{color:var(--secondary-text-color);font-size:6px;font-weight:900;letter-spacing:.5px}.cfb-move{min-width:25px;display:flex;align-items:center;justify-content:center;gap:2px;font-size:9px;font-weight:950;font-variant-numeric:tabular-nums}.cfb-move.up{color:var(--success-color)}.cfb-move.down{color:var(--error-color)}.cfb-move.same{color:var(--secondary-text-color)}.cfb-move.new{color:var(--primary-color);font-size:8px}.cfb-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 12px;color:var(--secondary-text-color);font-size:7px;font-weight:750}
       @container(max-width:750px){.cfb-rankings-list{grid-template-columns:1fr}.cfb-ranking-row:nth-child(odd){border-right:none}.cfb-columns{display:none}.cfb-ranking-row{grid-template-columns:30px 34px minmax(0,1fr) auto;gap:6px;min-height:46px;padding:4px 9px}.cfb-rank-number{font-size:16px}.cfb-logo-shell{width:30px;height:30px;border-radius:8px}.cfb-team-logo{width:24px;height:24px}.cfb-team-name{font-size:11px}.cfb-team-meta{margin-top:2px;font-size:7px}.cfb-ranking-stats{gap:6px}.cfb-stat{min-width:27px}.cfb-stat strong{font-size:9px}.cfb-move{min-width:22px;font-size:8px}}

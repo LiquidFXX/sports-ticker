@@ -70,7 +70,9 @@ async def _async_league_team_choices(
         return list(fallback)
 
     resources = (
-        CFB_TEAM_RESOURCES if league == "cfb" else ("teams?limit=1000",)
+        CFB_TEAM_RESOURCES if league == "cfb"
+        else ("teams?groups=50&limit=1000",) if league in ("ncaam", "ncaaw")
+        else ("teams?limit=1000",)
     )
     session = async_get_clientsession(hass)
 

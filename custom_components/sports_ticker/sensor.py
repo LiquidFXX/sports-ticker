@@ -19,6 +19,7 @@ from .league_data import GENERIC_STANDINGS_LEAGUES, POSTSEASON_LEAGUES, TEAM_LEA
 from .mlb_standings import ESPNMLBStandingsRaw, MLBStandingsCoordinator
 from .next_game import ESPNFavoriteTeamNextGame, FavoriteTeamScheduleCoordinator
 from .nfl_fantasy import ESPNNFLFantasyRaw, NFLFantasyCoordinator
+from .nfl_player_leaders import ESPNNFLPlayerLeadersRaw
 from .nfl_standings import ESPNNFLStandingsRaw, NFLStandingsCoordinator
 from .postseason import ESPNPostseason, PostseasonCoordinator
 from .standings import ESPNLeagueStandingsRaw, LeagueStandingsCoordinator
@@ -60,6 +61,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     if "nfl" in leagues:
         entities.append(ESPNNFLStandingsRaw(auxiliary["nfl_standings"]))
         entities.append(ESPNNFLFantasyRaw(auxiliary["nfl_fantasy"]))
+        entities.append(ESPNNFLPlayerLeadersRaw(auxiliary["nfl_player_leaders"]))
 
     if "mlb" in leagues:
         entities.append(ESPNMLBStandingsRaw(auxiliary["mlb_standings"]))

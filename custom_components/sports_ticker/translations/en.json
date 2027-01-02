@@ -18,7 +18,7 @@
       },
       "favorites": {
         "title": "Favorite Teams",
-        "description": "Choose a favorite team for each selected league. Your dashboards can use this to highlight games, sort favorites first, or build favorite-team cards.",
+        "description": "Choose one or more favorite teams for each enabled sport. Hush Sports Ticker highlights them across dashboards and creates separate next-game sensors.",
         "data": {
           "favorite_team_mlb": "MLB favorite team",
           "favorite_team_nfl": "NFL favorite team",
@@ -67,7 +67,7 @@
       },
       "favorites": {
         "title": "Favorite Teams",
-        "description": "Update your favorite team for each selected league.",
+        "description": "Update one or more favorite teams for each selected league.",
         "data": {
           "favorite_team_mlb": "MLB favorite team",
           "favorite_team_nfl": "NFL favorite team",

@@ -112,10 +112,13 @@ class NFLPlayerLeadersCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             payload = await response.json()
         if not isinstance(payload, dict):
             raise ValueError("ESPN NFL leader response was not a JSON object")
-        return SportsTickerCoordinator._extract_player_leaders(
+        leaders = SportsTickerCoordinator._extract_player_leaders(
             payload, spec["stat_keys"].split(","),
             NFL_PLAYER_LEADERS_LIMIT, sort=spec["sort"],
         )
+        if not leaders or all(row.get("value") is None for row in leaders):
+            raise ValueError("ESPN returned no usable player statistics")
+        return leaders
 
     async def _async_update_data(self) -> dict[str, Any]:
         now = dt_util.utcnow()
@@ -172,7 +175,7 @@ class NFLPlayerLeadersCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "successful_categories": successful,
             "category_errors": errors,
             "_sports_ticker_meta": {
-                "stale": not bool(successful),
+                "stale": any(value["stale"] for value in categories.values()),
                 "source": "espn" if successful else "cache",
                 "last_attempted_update": timestamp,
                 "last_successful_update": timestamp if successful
@@ -205,7 +208,15 @@ class ESPNNFLPlayerLeadersRaw(CoordinatorEntity[NFLPlayerLeadersCoordinator], Se
         data = self.coordinator.data or {}
         if not data:
             return "Loading NFL leaders"
-        return f"{data.get('season', 'NFL')} season - {len(data.get('successful_categories', []))} categories"
+        categories = data.get("categories") if isinstance(data.get("categories"), dict) else {}
+        populated = sum(
+            1 for item in categories.values()
+            if isinstance(item, dict) and item.get("leaders")
+        )
+        stale = bool(data.get("_sports_ticker_meta", {}).get("stale"))
+        return f"{data.get('season', 'NFL')} season - {populated} categories" + (
+            " (partially cached)" if stale and populated else ""
+        )
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

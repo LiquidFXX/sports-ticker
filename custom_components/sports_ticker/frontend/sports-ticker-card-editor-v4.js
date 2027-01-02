@@ -1,7 +1,7 @@
-const SPORTS_TICKER_EDITOR_VERSION = "0.6.4";
+const SPORTS_TICKER_EDITOR_VERSION = "0.7.0-beta.1";
 
 const ST_SPORTS = {
-  nfl:{label:"NFL",entity:"sensor.espn_nfl_scoreboard_raw"},cfb:{label:"CFB",entity:"sensor.espn_cfb_scoreboard_raw"},mlb:{label:"MLB",entity:"sensor.espn_mlb_scoreboard_raw"},nba:{label:"NBA",entity:"sensor.espn_nba_scoreboard_raw"},wnba:{label:"WNBA",entity:"sensor.espn_wnba_scoreboard_raw"},nhl:{label:"NHL",entity:"sensor.espn_nhl_scoreboard_raw"},mls:{label:"MLS",entity:"sensor.espn_mls_scoreboard_raw"},epl:{label:"Premier League",entity:"sensor.espn_epl_scoreboard_raw"},laliga:{label:"LaLiga",entity:"sensor.espn_laliga_scoreboard_raw"},bundesliga:{label:"Bundesliga",entity:"sensor.espn_bundesliga_scoreboard_raw"},seriea:{label:"Serie A",entity:"sensor.espn_seriea_scoreboard_raw"},ligue1:{label:"Ligue 1",entity:"sensor.espn_ligue1_scoreboard_raw"},ucl:{label:"Champions League",entity:"sensor.espn_ucl_scoreboard_raw"}
+  nfl:{label:"NFL",entity:"sensor.espn_nfl_scoreboard_raw"},cfb:{label:"CFB",entity:"sensor.espn_cfb_scoreboard_raw"},mlb:{label:"MLB",entity:"sensor.espn_mlb_scoreboard_raw"},ncaam:{label:"NCAA Men",entity:"sensor.espn_ncaam_scoreboard_raw"},ncaaw:{label:"NCAA Women",entity:"sensor.espn_ncaaw_scoreboard_raw"},nba:{label:"NBA",entity:"sensor.espn_nba_scoreboard_raw"},wnba:{label:"WNBA",entity:"sensor.espn_wnba_scoreboard_raw"},nhl:{label:"NHL",entity:"sensor.espn_nhl_scoreboard_raw"},mls:{label:"MLS",entity:"sensor.espn_mls_scoreboard_raw"},epl:{label:"Premier League",entity:"sensor.espn_epl_scoreboard_raw"},laliga:{label:"LaLiga",entity:"sensor.espn_laliga_scoreboard_raw"},bundesliga:{label:"Bundesliga",entity:"sensor.espn_bundesliga_scoreboard_raw"},seriea:{label:"Serie A",entity:"sensor.espn_seriea_scoreboard_raw"},ligue1:{label:"Ligue 1",entity:"sensor.espn_ligue1_scoreboard_raw"},ucl:{label:"Champions League",entity:"sensor.espn_ucl_scoreboard_raw"}
 };
 const scoreboardEntityForSport=(hass,key)=>{
   const def=ST_SPORTS[key];if(!def||!hass?.states)return null;
@@ -21,23 +21,26 @@ class SportsTickerCardEditor extends HTMLElement {
   set hass(hass){this._hass=hass;const sig=this._availableSports().map(([k])=>k).join("|");if(!this.shadowRoot.childNodes.length||sig!==this._availabilitySignature){this._availabilitySignature=sig;this._render();}}
   setConfig(config){const next={...(config||{})};const sig=stable(next);this._config=next;if(sig!==this._configSignature){this._configSignature=sig;this._render();}}
   _availableSports(){if(!this._hass)return[];return Object.entries(ST_SPORTS).map(([key,s])=>{const entity=scoreboardEntityForSport(this._hass,key);return entity?[key,{...s,entity}]:null;}).filter(Boolean);}
-  _type(){const t=this._config.type||"custom:sports-ticker-card";if(t==="custom:sports-ticker-highlights-card")return"highlights";if(this._config.preset==="cfb_rankings")return"cfb_rankings";return this._config.preset==="ticker"?"ticker":"game";}
+  _type(){const t=this._config.type||"custom:sports-ticker-card";if(t==="custom:sports-ticker-highlights-card")return"highlights";if(["cfb_rankings","college_rankings","nfl_leaders"].includes(this._config.preset))return this._config.preset;return this._config.preset==="ticker"?"ticker":"game";}
   _layout(){return this._config.preset==="game_compact"?"compact":"standard";}
   _sportKey(available){const k=sportForEntity(this._hass,this._config.entity);return k&&available.some(([x])=>x===k)?k:available[0]?.[0]||null;}
   _emit(next){this._config=next;this._configSignature=stable(next);this.dispatchEvent(new CustomEvent("config-changed",{detail:{config:next},bubbles:true,composed:true}));this._render();}
   _toggle(id,label,icon,checked,helper=""){return `<label class="toggle"><span class="toggle-copy"><span class="toggle-title"><ha-icon icon="${icon}"></ha-icon><span>${label}</span></span>${helper?`<small>${helper}</small>`:""}</span><span class="switch"><input id="${id}" type="checkbox" ${checked?"checked":""}><span class="slider"></span></span></label>`;}
   _render(){
     if(!this.shadowRoot||!this._hass)return;
-    const available=this._availableSports(), keys=available.map(([k])=>k), type=this._type(), ticker=type==="ticker", highlights=type==="highlights", rankings=type==="cfb_rankings", game=type==="game";
+    const available=this._availableSports(), keys=available.map(([k])=>k), type=this._type(), ticker=type==="ticker", highlights=type==="highlights", rankings=["cfb_rankings","college_rankings"].includes(type), nflLeaders=type==="nfl_leaders", game=type==="game";
     const sportKey=this._sportKey(available), layout=this._layout();
     const selectedSports=Array.isArray(this._config.sports)?this._config.sports.filter(k=>keys.includes(k)):keys.slice(0,1);
-    const rankingsEntity="sensor.espn_college_football_rankings";
+    const rankingsEntity=type==="college_rankings"
+      ? (["sensor.espn_ncaam_rankings","sensor.espn_ncaaw_rankings"].includes(this._config.entity)
+          ? this._config.entity : "sensor.espn_ncaam_rankings")
+      : "sensor.espn_college_football_rankings";
     const rankingsState=this._hass.states?.[rankingsEntity];
     const rankingsAvailable=Boolean(rankingsState);
     const rankingPolls=rankingsState?.attributes?.polls&&typeof rankingsState.attributes.polls==="object"?rankingsState.attributes.polls:{};
     const pollDefs=[["","Auto"],["ap_top_25","AP Top 25"],["coaches_poll","Coaches"],["cfp","CFP"]].filter(([key])=>!key||Boolean(rankingPolls[key]));
     const pollGrid=pollDefs.map(([key,label])=>`<button class="choice ${String(this._config.poll||"")===key?"selected":""}" data-poll="${key}" type="button">${label}</button>`).join("");
-    const currentEntity=this._config.entity||(rankings?rankingsEntity:available[0]?.[1]?.entity)||"";
+    const currentEntity=this._config.entity||(rankings?rankingsEntity:nflLeaders?"sensor.espn_nfl_player_leaders_raw":available[0]?.[1]?.entity)||"";
     const sportsGrid=available.map(([k,s])=>`<button type="button" class="choice ${s.entity===currentEntity?"selected":""}" data-sport="${k}">${s.label}</button>`).join("");
     const tickerGrid=available.map(([k,s])=>`<button type="button" class="choice ${selectedSports.includes(k)?"selected":""}" data-ticker-sport="${k}">${s.label}</button>`).join("");
     this.shadowRoot.innerHTML=`<style>
@@ -54,20 +57,34 @@ class SportsTickerCardEditor extends HTMLElement {
         <button class="choice ${game?"selected":""}" data-type="game" type="button">Game</button>
         <button class="choice ${highlights?"selected":""}" data-type="highlights" type="button">Game Highlights</button>
         <button class="choice ${ticker?"selected":""}" data-type="ticker" type="button">Multi-Sport Ticker</button>
-        <button class="choice ${rankings?"selected":""}" data-type="cfb_rankings" type="button">CFB Rankings</button>
+        <button class="choice ${type==="cfb_rankings"?"selected":""}" data-type="cfb_rankings" type="button">CFB Rankings</button>
+        <button class="choice ${type==="college_rankings"?"selected":""}" data-type="college_rankings" type="button">NCAA Rankings</button>
+        <button class="choice ${nflLeaders?"selected":""}" data-type="nfl_leaders" type="button">NFL Player Leaders</button>
       </div><div class="helper">Choose the type of Sports Ticker card to configure.</div></div>
-      ${!rankings&&available.length?"":!rankings?'<div class="empty">No enabled Sports Ticker scoreboard sensors were found.</div>':""}
+      ${!rankings&&!nflLeaders&&available.length?"":!rankings&&!nflLeaders?'<div class="empty">No enabled Sports Ticker scoreboard sensors were found.</div>':""}
       ${rankings
         ? (rankingsAvailable
           ? `<div class="note"><ha-icon icon="mdi:podium-gold"></ha-icon><span>Uses the College Football rankings sensor automatically.</span></div>`
           : `<div class="empty">Enable College Football in Sports Ticker to create the rankings sensor.</div>`)
+        : nflLeaders
+          ? `<div class="note"><ha-icon icon="mdi:chart-box-outline"></ha-icon><span>Uses the NFL Player Leaders sensor automatically.</span></div>`
         : ticker
           ? `<div class="field"><div class="label">Sports / Leagues</div><div class="sport-grid">${tickerGrid}</div><div class="helper">Select one or more enabled leagues.</div></div>`
           : `<div class="field"><div class="label">Sport / League</div><div class="sport-grid">${sportsGrid}</div><div class="helper">Only enabled Sports Ticker leagues are shown.</div></div>`}
+      ${type==="college_rankings"?`<div class="field"><div class="label">Basketball rankings</div><div class="sport-grid">
+        <button class="choice ${rankingsEntity==="sensor.espn_ncaam_rankings"?"selected":""}" data-rankings-entity="sensor.espn_ncaam_rankings">Men's</button>
+        <button class="choice ${rankingsEntity==="sensor.espn_ncaaw_rankings"?"selected":""}" data-rankings-entity="sensor.espn_ncaaw_rankings">Women's</button>
+      </div></div>`:""}
       ${game?`<div class="field"><div class="label">Layout</div><div class="choice-row"><button class="choice ${layout==="standard"?"selected":""}" data-layout="standard" type="button">Standard</button><button class="choice ${layout==="compact"?"selected":""}" data-layout="compact" type="button">Compact</button></div></div><div class="auto"><ha-icon icon="mdi:information-outline"></ha-icon><span>The card automatically uses the selected league's scoreboard data.</span></div>`:""}
       </section>
+      ${nflLeaders?`<section class="section"><div class="eyebrow">NFL season leaders</div>
+        <div class="field"><div class="label">Statistical category</div><div class="sport-grid">
+          ${[["all","All"],["passing_yards","Pass yards"],["rushing_yards","Rush yards"],["receiving_yards","Receiving"],["passing_touchdowns","Pass TD"],["total_touchdowns","Total TD"],["sacks","Sacks"],["tackles","Tackles"]]
+            .map(([key,label])=>`<button class="choice ${(this._config.leader_category||"all")===key?"selected":""}" data-leader-cat="${key}">${label}</button>`).join("")}
+        </div></div><div class="field"><div class="label">Players per category</div><input id="max-leaders" type="number" min="1" max="10" value="${Math.max(1,Math.min(10,Number(this._config.max_leaders)||5))}"></div>
+      </section>`:""}
       ${ticker?`<section class="section"><div class="eyebrow">Ticker options</div><div class="options">${this._toggle("show-logos","Show team logos","mdi:image-outline",this._config.show_logos!==false)}${this._toggle("pause-hover","Pause on hover","mdi:pause-circle-outline",this._config.ticker_pause_on_hover!==false)}${this._toggle("pin-favorites","Pin favorite games first","mdi:star-outline",this._config.ticker_pin_favorites!==false,"Show games involving any favorite first.")}${this._toggle("favorites-only","Only show favorite games","mdi:star",this._config.ticker_favorites_only===true,"Hide games not involving any selected favorite.")}</div><div class="row"><div class="field"><div class="label">Seconds per game</div><input id="speed" type="number" min="3" max="20" value="${Number(this._config.ticker_seconds_per_game)||8}"></div><div class="field"><div class="label">Maximum games per sport</div><input id="max-games" type="number" min="1" max="30" value="${Number(this._config.ticker_max_games_per_sport)||20}"></div></div></section>`:""}
-      ${rankings?`<section class="section"><div class="eyebrow">College Football rankings</div>
+      ${rankings?`<section class="section"><div class="eyebrow">${type==="college_rankings"?"NCAA Basketball Rankings":"College Football Rankings"}</div>
         <div class="field"><div class="label">Poll</div><div class="sport-grid">${pollGrid}</div><div class="helper">Auto follows the integration's primary poll and falls back to AP when needed.</div></div>
         <div class="field"><div class="label">Teams shown</div><input id="max-teams" type="number" min="1" max="25" value="${Math.max(1,Math.min(25,Number(this._config.max_teams)||25))}"></div>
         <div class="options">
@@ -90,15 +107,19 @@ class SportsTickerCardEditor extends HTMLElement {
     this.shadowRoot.querySelectorAll("[data-sport]").forEach(btn=>btn.addEventListener("click",()=>{const def=available.find(([key])=>key===btn.dataset.sport)?.[1];if(def)this._emit({...this._config,entity:def.entity});}));
     this.shadowRoot.querySelectorAll("[data-layout]").forEach(btn=>btn.addEventListener("click",()=>{const compact=btn.dataset.layout==="compact";this._emit({...this._config,type:"custom:sports-ticker-card",preset:compact?"game_compact":"game"});}));
     this.shadowRoot.querySelectorAll("[data-ticker-sport]").forEach(btn=>btn.addEventListener("click",()=>{const set=new Set(selectedSports),key=btn.dataset.tickerSport;set.has(key)?set.delete(key):set.add(key);if(!set.size)return;this._emit({...this._config,sports:[...set]});}));
+    this.shadowRoot.querySelectorAll("[data-rankings-entity]").forEach(btn=>btn.addEventListener("click",()=>this._emit({...this._config,entity:btn.dataset.rankingsEntity})));
+    this.shadowRoot.querySelectorAll("[data-leader-cat]").forEach(btn=>btn.addEventListener("click",()=>this._emit({...this._config,leader_category:btn.dataset.leaderCat})));
     this.shadowRoot.querySelectorAll("[data-poll]").forEach(btn=>btn.addEventListener("click",()=>this._emit({...this._config,poll:btn.dataset.poll||""})));
     [["show-logos","show_logos"],["show-league","show_league"],["show-records","show_records"],["show-venue","show_venue"],["show-broadcast","show_broadcast"],["show-top-five","show_top_five"],["show-points","show_points"],["show-votes","show_votes"],["show-movement","show_movement"],["pause-hover","ticker_pause_on_hover"],["favorite-only","favorite_only"],["prefer-favorite","prefer_favorite"],["show-recap","show_recap"],["show-espn","show_espn_link"],["use-delayed","use_delayed_scores"],["pin-favorites","ticker_pin_favorites"],["favorites-only","ticker_favorites_only"]].forEach(([id,key])=>this.shadowRoot.getElementById(id)?.addEventListener("change",e=>this._emit({...this._config,[key]:e.target.checked})));
-    [["speed","ticker_seconds_per_game",3,20],["max-games","ticker_max_games_per_sport",1,30],["max-teams","max_teams",1,25]].forEach(([id,key,min,max])=>this.shadowRoot.getElementById(id)?.addEventListener("change",e=>{const v=Math.max(min,Math.min(max,Number(e.target.value)||min));this._emit({...this._config,[key]:v});}));
+    [["speed","ticker_seconds_per_game",3,20],["max-games","ticker_max_games_per_sport",1,30],["max-teams","max_teams",1,25],["max-leaders","max_leaders",1,10]].forEach(([id,key,min,max])=>this.shadowRoot.getElementById(id)?.addEventListener("change",e=>{const v=Math.max(min,Math.min(max,Number(e.target.value)||min));this._emit({...this._config,[key]:v});}));
     this.shadowRoot.getElementById("advanced-button")?.addEventListener("click",()=>{this._advancedOpen=!this._advancedOpen;this._render();});
     this.shadowRoot.getElementById("event-id")?.addEventListener("change",e=>this._emit({...this._config,event_id:e.target.value.trim()||undefined}));
     this.shadowRoot.getElementById("entity-override")?.addEventListener("change",e=>this._emit({...this._config,entity:e.target.value.trim()}));
   }
   _changeType(type,available,selectedSports){
     const [,sport]=available[0]||[];const configured=this._config.entity;const entity=configured&&configured!=="sensor.espn_college_football_rankings"?configured:sport?.entity;
+    if(type==="nfl_leaders"){this._emit({type:"custom:sports-ticker-card",preset:"nfl_leaders",entity:"sensor.espn_nfl_player_leaders_raw",leader_category:"all",max_leaders:5});return;}
+    if(type==="college_rankings"){this._emit({type:"custom:sports-ticker-card",preset:"college_rankings",entity:"sensor.espn_ncaam_rankings",poll:"",max_teams:25,show_top_five:true,show_records:true,show_points:true,show_votes:true,show_movement:true});return;}
     if(type==="cfb_rankings"){this._emit({type:"custom:sports-ticker-card",preset:"cfb_rankings",entity:"sensor.espn_college_football_rankings",poll:"",max_teams:25,show_top_five:true,show_records:true,show_points:true,show_votes:true,show_movement:true});return;}
     if(type==="highlights"){if(!entity)return;this._emit({type:"custom:sports-ticker-highlights-card",entity,favorite_only:this._config.favorite_only===true,prefer_favorite:this._config.prefer_favorite!==false,show_recap:this._config.show_recap!==false,show_espn_link:this._config.show_espn_link!==false});return;}
     if(type==="ticker"){const enabled=available.map(([k])=>k),sports=selectedSports.length?selectedSports:enabled.slice(0,1);this._emit({type:"custom:sports-ticker-card",preset:"ticker",sports,show_logos:this._config.show_logos!==false,ticker_pause_on_hover:this._config.ticker_pause_on_hover!==false,ticker_seconds_per_game:Number(this._config.ticker_seconds_per_game)||8,ticker_max_games_per_sport:Number(this._config.ticker_max_games_per_sport)||20,ticker_pin_favorites:this._config.ticker_pin_favorites!==false,ticker_favorites_only:this._config.ticker_favorites_only===true,use_delayed_scores:this._config.use_delayed_scores===true});return;}

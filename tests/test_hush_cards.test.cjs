@@ -87,7 +87,7 @@ test("NCAA basketball ranking card identifies women's league", () => {
     } },
   });
   instance._render();
-  assert.match(instance.shadowRoot.innerHTML, /NCAA WOMEN.S BASKETBALL/);
+  assert.match(instance.shadowRoot.innerHTML, /NCAA WOMEN&#039;S BASKETBALL/);
   assert.match(instance.shadowRoot.innerHTML, /COLLEGE BASKETBALL RANKINGS/);
   assert.match(instance.shadowRoot.innerHTML, /Gamecocks/);
   assert.doesNotMatch(instance.shadowRoot.innerHTML, /COLLEGE FOOTBALL RANKINGS/);

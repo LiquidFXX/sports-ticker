@@ -117,7 +117,8 @@ class SportsTickerCardEditor extends HTMLElement {
     this.shadowRoot.getElementById("entity-override")?.addEventListener("change",e=>this._emit({...this._config,entity:e.target.value.trim()}));
   }
   _changeType(type,available,selectedSports){
-    const [,sport]=available[0]||[];const configured=this._config.entity;const entity=configured&&configured!=="sensor.espn_college_football_rankings"?configured:sport?.entity;
+    const [,sport]=available[0]||[];const configured=this._config.entity;const nonGameEntities=new Set(["sensor.espn_college_football_rankings","sensor.espn_ncaam_rankings","sensor.espn_ncaaw_rankings","sensor.espn_nfl_player_leaders_raw"]);
+    const entity=configured&&!nonGameEntities.has(configured)?configured:sport?.entity;
     if(type==="nfl_leaders"){this._emit({type:"custom:sports-ticker-card",preset:"nfl_leaders",entity:"sensor.espn_nfl_player_leaders_raw",leader_category:"all",max_leaders:5});return;}
     if(type==="college_rankings"){this._emit({type:"custom:sports-ticker-card",preset:"college_rankings",entity:"sensor.espn_ncaam_rankings",poll:"",max_teams:25,show_top_five:true,show_records:true,show_points:true,show_votes:true,show_movement:true});return;}
     if(type==="cfb_rankings"){this._emit({type:"custom:sports-ticker-card",preset:"cfb_rankings",entity:"sensor.espn_college_football_rankings",poll:"",max_teams:25,show_top_five:true,show_records:true,show_points:true,show_votes:true,show_movement:true});return;}

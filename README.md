@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🏟️ Sports Ticker for Home Assistant
+# 🟣 Hush Sports Ticker for Home Assistant
 
 ### Turn ESPN sports data into live Home Assistant scoreboards, tickers, game cards, rankings, standings, highlights, and team-focused dashboards.
 
@@ -12,7 +12,8 @@
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-Custom%20Integration-41BDF5?logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/LiquidFXX/sports-ticker/blob/main/LICENSE)
 
-**Stable release:** `v0.20.5`
+**Stable release:** `v0.20.5`  
+**Feature preview:** `v0.21.0-beta.1` (prerelease)
 
 </div>
 
@@ -20,7 +21,7 @@
 
 ## See it in action
 
-Sports Ticker gives Home Assistant a reusable ESPN-powered sports data layer plus native dashboard cards for live games, highlights, scrolling scoreboards, and College Football rankings. The existing Lovelace examples remain available for users who want fully custom layouts.
+Hush Sports Ticker gives Home Assistant a reusable ESPN-powered sports data layer plus native dashboard cards for live games, highlights, scrolling scoreboards, and College Football rankings. The existing Lovelace examples remain available for users who want fully custom layouts.
 
 <a href="https://github.com/LiquidFXX/sports-ticker/blob/main/examples/images/Recording%202026-09-15%20100745.gif">
   <img src="https://github.com/LiquidFXX/sports-ticker/blob/main/examples/images/Recording%202026-09-15%20100745.gif" width="100%">
@@ -43,6 +44,9 @@ Sports Ticker gives Home Assistant a reusable ESPN-powered sports data layer plu
 | 📅 **Next-game sensors** | Legacy first-favorite sensor plus a separate next-game entity for every favorite team in enabled team leagues |
 | 🏆 **College Football rankings** | AP Top 25, Coaches Poll, CFP rankings, previous rank, trend, records, votes, points, logos, and dropped-out teams |
 | 🏈 **NFL standings & playoff picture** | Normalized AFC/NFC standings, divisions, playoff seeds, wild cards, cut-line helpers, clinch data, favorite-team highlighting, and flat team lists |
+| 🏈 **NFL season player leaders** | Dedicated `sensor.espn_nfl_player_leaders_raw` with passing, rushing, receiving, touchdowns, sacks, and tackles across the league |
+| 🏀 **NCAA basketball** | Men's and women's Division I scoreboards, multiple favorites, per-team schedules, and AP/Coaches rankings |
+| 🧩 **Hush Dashboard 2.0 (beta)** | Native NFL season-leaders and NCAA rankings presets alongside the existing game, ticker, highlights, and CFB rankings cards |
 | 🏈 **NFL fantasy data** | Weekly and season-to-date fantasy leaders, ESPN projections, roster/start percentages, roster movement, player stats, and fantasy-relevant injuries |
 | 📊 **Player / team leaders** | MLB player leader sensors plus NFL per-team game leaders for passing, rushing, receiving, sacks, and tackles |
 | ⏱️ **Optional spoiler delay** | Hold scoreboard snapshots 30–180 seconds behind ESPN retrieval in separate delayed entities; live scoreboard sensors are unchanged |
@@ -51,6 +55,84 @@ Sports Ticker gives Home Assistant a reusable ESPN-powered sports data layer plu
 Sports Ticker remains a reusable sports-data layer. Built-in cards are additive; existing sensors, entity IDs, YAML examples, `custom:button-card`, `card-mod`, Mushroom, and custom dashboards remain supported.
 
 ---
+
+## Hush v0.21.0 beta preview
+
+**Compatibility:** The Home Assistant integration domain remains `sports_ticker`.
+Existing sensor entity IDs, YAML cards, integrations, and automations continue
+working. The public name becomes **Hush Sports Ticker**, while the GitHub
+repository remains `LiquidFXX/sports-ticker`.
+
+This is an **opt-in beta**, not a replacement for the stable `v0.20.5`
+release. Upgrade through HACS with prereleases enabled, restart Home Assistant,
+and refresh the browser or mobile dashboard cache before trying the new cards.
+
+### NFL season player leaders
+
+Enabling the NFL creates:
+
+```text
+sensor.espn_nfl_player_leaders_raw
+```
+
+This is separate from `sensor.espn_nfl_fantasy_raw` (fantasy points)
+and `sensor.espn_nfl_scoreboard_raw` (game-by-game team leaders).
+It fetches regular-season league-wide passing yards, passing TDs, rushing yards,
+receiving yards, total TDs, sacks, and tackles from ESPN's by-athlete statistics
+API at a **30-minute** interval. Each category is separately cached so one
+ESPN endpoint failure does not blank other categories.
+
+The new visual card editor offers **NFL Player Leaders**, or use YAML:
+
+```yaml
+type: custom:sports-ticker-card
+preset: nfl_leaders
+entity: sensor.espn_nfl_player_leaders_raw
+leader_category: all
+max_leaders: 5
+```
+
+Choose one category (`passing_yards`, `passing_touchdowns`,
+`rushing_yards`, `receiving_yards`, `total_touchdowns`, `sacks`,
+or `tackles`) or `all`. NCAA and NFL statistical data is dependent
+on ESPN availability; the new leaderboard API is still being validated with
+real Home Assistant installations.
+
+### NCAA Division I men's and women's basketball
+
+Enable the **NCAA Men's Basketball** and/or **NCAA Women's Basketball**
+leagues in Hush Sports Ticker's integration settings:
+
+```text
+sensor.espn_ncaam_scoreboard_raw
+sensor.espn_ncaaw_scoreboard_raw
+sensor.espn_ncaam_next_game
+sensor.espn_ncaaw_next_game
+sensor.espn_ncaam_rankings
+sensor.espn_ncaaw_rankings
+```
+
+The scoreboard reads ESPN's Division I group `50` for both leagues,
+rather than only the featured games. Multi-team favorites and individual
+`*_next_game_<team>` sensors work the same way as existing team leagues.
+The `*_rankings` entities expose available AP Top 25 / Coaches polls.
+
+The **NCAA Rankings** preset can show either men's or women's polls,
+or use:
+
+```yaml
+type: custom:sports-ticker-card
+preset: college_rankings
+entity: sensor.espn_ncaaw_rankings
+poll: ap_top_25
+max_teams: 25
+```
+
+This beta includes scores, favorite-team schedules and rankings. Full
+conference standings, brackets, and NCAA basketball player leaders are
+not yet part of this release. The rankings and NFL player-leader sensors
+may show loading or cached data immediately after startup while their
+background refresh finishes.
 
 ## Built-in Sports Ticker cards
 
@@ -138,7 +220,7 @@ Built-in cards inherit Home Assistant theme variables instead of forcing their o
 | :--- | :--- |
 | ⚾ Baseball | MLB |
 | 🏈 Football | NFL, College Football |
-| 🏀 Basketball | NBA, WNBA |
+| 🏀 Basketball | NBA, WNBA, NCAA Men's Basketball, NCAA Women's Basketball |
 | 🏒 Hockey | NHL |
 | ⚽ Soccer | MLS, Premier League, LaLiga, Bundesliga, Serie A, Ligue 1, UEFA Champions League |
 | ⛳ Golf | PGA Tour |
@@ -422,7 +504,7 @@ The v0.20.5 feature line was validated through the alpha builds before promotion
 
 - 🇳🇱 **Dutch Eredivisie** (`NED.1`) — planned for an upcoming soccer-focused feature line, beginning with scoreboard/events, favorite-team support, and ticker/card compatibility.
 
-Future feature lines are planned around seasonal timing, with additional soccer competitions, College Basketball, Tennis, Rugby, Formula 1, AFL, Cricket, MotoGP, IndyCar, college baseball/softball, and other sports under consideration.
+Future feature lines are planned around seasonal timing, with additional soccer competitions, Tennis, Rugby, Formula 1, AFL, Cricket, MotoGP, IndyCar, college baseball/softball, and other sports under consideration.
 
 ---
 

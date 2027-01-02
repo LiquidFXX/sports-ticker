@@ -90,6 +90,8 @@ class StartupSetupTests(unittest.TestCase):
             ).get(league, []),
             "NFLStandingsCoordinator": FakeCoordinator,
             "NFLFantasyCoordinator": FakeCoordinator,
+            "NFLPlayerLeadersCoordinator": FakeCoordinator,
+            "CollegeBasketballRankingsCoordinator": FakeCoordinator,
             "MLBStandingsCoordinator": FakeCoordinator,
             "CFBRankingsCoordinator": FakeCoordinator,
         }
@@ -108,7 +110,7 @@ class StartupSetupTests(unittest.TestCase):
             {
                 "next_game:nfl", "next_game:nfl:NE", "next_game:nfl:BUF",
                 "next_game:cfb", "next_game:cfb:CLEM", "next_game:cfb:SC",
-                "nfl_standings", "nfl_fantasy", "cfb_rankings",
+                "nfl_standings", "nfl_fantasy", "nfl_player_leaders", "cfb_rankings",
             },
         )
         self.assertTrue(all(c.refresh_count == 1 for c in result.values()))

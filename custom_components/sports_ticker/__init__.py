@@ -23,6 +23,7 @@ from .nfl_player_leaders import NFLPlayerLeadersCoordinator
 from .mlb_standings import MLBStandingsCoordinator
 from .standings import LeagueStandingsCoordinator
 from .cfb_rankings import CFBRankingsCoordinator
+from .college_basketball_rankings import CollegeBasketballRankingsCoordinator
 from .postseason import PostseasonCoordinator
 from .coordinator import SportsTickerCoordinator
 
@@ -154,6 +155,11 @@ async def _async_prepare_auxiliary_coordinators(
         coordinators["mlb_standings"] = MLBStandingsCoordinator(hass, entry)
     if "cfb" in scoreboard.leagues:
         coordinators["cfb_rankings"] = CFBRankingsCoordinator(hass, entry)
+    for basketball_league in ("ncaam", "ncaaw"):
+        if basketball_league in scoreboard.leagues:
+            coordinators[f"{basketball_league}_rankings"] = (
+                CollegeBasketballRankingsCoordinator(hass, entry, basketball_league)
+            )
 
     # Never block the forwarded sensor platform on multiple sequential ESPN
     # requests. If a transient request fails, preserve cached data if present
@@ -204,11 +210,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
         # Pull large season leaderboards only after platforms have registered.
         # Config-entry background tasks are canceled on unload/reload.
-        if "nfl_player_leaders" in auxiliaries:
-            entry.async_create_background_task(
-                hass, auxiliaries["nfl_player_leaders"].async_refresh(),
-                "sports_ticker_nfl_player_leaders_initial_refresh",
-            )
+        for key in ("nfl_player_leaders", "ncaam_rankings", "ncaaw_rankings"):
+            if key in auxiliaries:
+                entry.async_create_background_task(
+                    hass, auxiliaries[key].async_refresh(),
+                    f"sports_ticker_{key}_initial_refresh",
+                )
     except Exception:
         hass.data[DOMAIN].pop(entry.entry_id, None)
         raise
